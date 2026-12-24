@@ -127,7 +127,7 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
     <main className="game">
       <header className="bar">
         <button className="icon" onClick={onHome} aria-label={t.home}><HomeIcon /></button>
-        <Score game={game} names={teamNames} />
+        <Score game={game} names={teamNames} target={t.target} />
         <div className="bar-end">
           <button className="icon" onClick={onSound} aria-label={sound ? t.soundOn : t.soundOff}>{sound ? <SoundIcon /> : <MuteIcon />}</button>
           <button className="icon" onClick={onRules} aria-label={t.rules}><RulesIcon /></button>
@@ -166,7 +166,7 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
             })}
 
             {board.seats.map((p, seat) => p && (
-              <div key={seat} className={`seat ${game.turn === seat && game.phase === 'play' ? 'on' : ''} team${teamOf(seat)}`} style={{ ...at(p), '--size': `${board.avatar}px` } as CSSProperties}>
+              <div key={seat} className={`seat ${seat === 0 ? 'me' : ''} ${game.turn === seat && game.phase === 'play' ? 'on' : ''} team${teamOf(seat)}`} style={{ ...at(p), '--size': `${board.avatar}px` } as CSSProperties}>
                 <span className="portrait"><Avatar seat={seat} /></span>
                 <span className="name" dir="auto">{names[seat]}</span>
                 {game.dealer === seat && <span className="dealer" title={t.dealer}><span className="sr">{t.dealer}</span></span>}
@@ -174,10 +174,9 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
               </div>
             ))}
             <span className={`status ${myTurn ? 'on' : ''}`} style={at(board.status)} dir="auto" role="status">{status}</span>
-            {bubbles.map((b) => b.seat === 0 && <span key="me" className="bubble mine-bubble" style={at({ x: w / 2, y: board.status.y - 38 })}>{t[b.kind]}</span>)}
-
-            {game.deck.length > 0 && <Count n={game.deck.length} p={board.deck} label={t.left} />}
-            {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={board.piles[i]} label={t.cards} />)}
+            
+            {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * 0.25 }} label={t.left} />}
+            {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}
 
             <div className="calls" style={at(board.center)} aria-live="polite">
               {calls.map((c, i) => (
@@ -209,16 +208,17 @@ const Count = ({ n, p, label }: { n: number; p: { x: number; y: number }; label:
   <span className="count" style={at(p)}><span key={n}>{n}</span><span className="sr"> {label}</span></span>
 );
 
-function Score({ game, names }: { game: GameState; names: string[] }) {
+function Score({ game, names, target }: { game: GameState; names: string[]; target: string }) {
   return (
     <dl className="score">
       {game.scores.map((n, team) => (
         <div key={team} className={teamOf(game.turn) === team && game.phase === 'play' ? 'on' : ''}>
           <dt>{names[team]}</dt>
-          <dd><span key={n}>{n}</span><i>/{game.config.target}</i></dd>
+          <dd><span key={n}>{n}</span></dd>
           <Tally n={n} />
         </div>
       ))}
+      <div className="goal"><dt className="sr">{target}</dt><dd>{game.config.target}</dd></div>
     </dl>
   );
 }
@@ -252,9 +252,9 @@ function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
   const { summary } = game;
   return (
     <Sheet label={title} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
-      <h2>{title}</h2>
+      <h2><Star className="medal" /><span>{title}</span></h2>
       <table>
-        <thead><tr><td /><th scope="col">{names[0]}</th><th scope="col">{names[1]}</th></tr></thead>
+        <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={i} /></span>{n}</th>)}</tr></thead>
         <tbody>
           {summary && (
             <>
@@ -262,7 +262,7 @@ function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
               <tr><th scope="row">{t.bonus}</th>{summary.points.map((n, i) => <td key={i}>{n ? <>+<Up to={n} delay={800} /></> : 0}</td>)}</tr>
             </>
           )}
-          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={1300} /></td>)}</tr>
+          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={1300} /><Tally n={n} /></td>)}</tr>
         </tbody>
       </table>
       <div className="actions">

@@ -9,7 +9,13 @@ const Face = () => (
   </>
 );
 const PEOPLE = [
-  null,
+  // You: blue djellaba with the hood up
+  <g key="0">
+    <path d="M8 104c0-22 18-30 42-30s42 8 42 30z" fill={BLUE} />
+    <path d="M50 6C28 8 18 28 20 50c1 18 10 28 30 34 20-6 29-16 30-34C82 28 72 8 50 6z" fill={BLUE} /><Face />
+    <path d="M31 38c2-10 8-15 13-15 3 4 12 6 18 3 4 2 6 7 7 12-8-2-10-5-12-8-8 4-19 3-26 8z" fill={INK} />
+    <path d="M44 64q6 5 12 0M50 84v16M42 88l-6 14M58 88l6 14M50 6v9" fill="none" />
+  </g>,
   // Samir: white cap and beard
   <g key="1">
     <path d="M12 104c0-20 16-29 38-29s38 9 38 29z" fill={BLUE} /><path d="M42 75l8 14 8-14" fill={YELLOW} /><Face />

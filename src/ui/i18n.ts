@@ -9,7 +9,7 @@ const fr = {
   you: 'Vous', us: 'Nous', them: 'Eux', yourTurn: 'À vous de jouer', tapAgain: 'Glissez vers la table, ou touchez encore',
   turnOf: (n: string) => `${n} joue`, dealing: 'Distribution', cards: 'cartes', left: 'cartes à distribuer',
   soundOn: 'Couper le son', soundOff: 'Activer le son', home: 'Accueil', language: 'Langue',
-  roundDone: (n: number) => `Fin de la manche ${n}`, taken: 'Cartes prises', bonus: 'Au-delà de 20', total: 'Total',
+  roundDone: (n: number) => `Fin de la manche ${n}`, taken: 'Cartes prises', bonus: 'Plus de 20', total: 'Total',
   nextRound: 'Manche suivante', won: 'Partie gagnée', lost: 'Partie perdue', again: 'Rejouer',
   record: (w: number, l: number) => `Bilan : ${w} gagnées, ${l} perdues`,
   ronda: 'Ronda', tringa: 'Tringa', missa: 'Missa', c1: 'Darba', c5: 'Darba ×2', c10: 'Darba ×3',

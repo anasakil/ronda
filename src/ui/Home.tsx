@@ -1,4 +1,5 @@
 import { Face } from './CardView';
+import { ChevronIcon, RulesIcon } from './icons';
 import { LANGS, type Dict } from './i18n';
 import { load, type Record_, type Settings } from './storage';
 
@@ -10,7 +11,7 @@ function Choice<T extends string | number>({ label, value, options, onChange }: 
   return (
     <fieldset>
       <legend>{label}</legend>
-      <div className="segments">
+      <div className="segments" style={{ '--n': options.length, '--i': options.findIndex(([v]) => v === value) } as React.CSSProperties}>
         {options.map(([v, text]) => (
           <label key={v}>
             <input type="radio" name={label} checked={v === value} onChange={() => onChange(v)} />
@@ -29,6 +30,14 @@ export function Home({ t, settings, set, canResume, onPlay, onResume, onRules }:
   const record = load<Record_>('record', { won: 0, lost: 0 });
   return (
     <main className="home">
+      <header>
+        <nav aria-label={t.language}>
+          {LANGS.map(([l, name]) => (
+            <button key={l} lang={l} aria-pressed={l === settings.lang} onClick={() => set({ lang: l })}>{name}</button>
+          ))}
+        </nav>
+        <button className="help" onClick={onRules}><RulesIcon />{t.rules}</button>
+      </header>
       <div className="fan" dir="ltr" aria-hidden="true">
         {FAN.map((id, i) => <Face key={id} id={id} style={{ '--i': i - 2 } as React.CSSProperties} />)}
       </div>
@@ -38,23 +47,15 @@ export function Home({ t, settings, set, canResume, onPlay, onResume, onRules }:
         <Choice label={t.level} value={settings.level} options={[['easy', t.easy], ['normal', t.normal], ['hard', t.hard]]} onChange={(level) => set({ level })} />
         <Choice label={t.target} value={settings.target} options={[[21, `21 ${t.points}`], [41, `41 ${t.points}`]]} onChange={(target) => set({ target })} />
         <details>
-          <summary>{t.tableRules}</summary>
-          <label><input type="checkbox" checked={settings.lastCard} onChange={(e) => set({ lastCard: e.target.checked })} />{t.optLast}</label>
-          <label><input type="checkbox" checked={settings.firstFour} onChange={(e) => set({ firstFour: e.target.checked })} />{t.optFour}</label>
+          <summary>{t.tableRules}<ChevronIcon /></summary>
+          <label>{t.optLast}<input type="checkbox" role="switch" checked={settings.lastCard} onChange={(e) => set({ lastCard: e.target.checked })} /></label>
+          <label>{t.optFour}<input type="checkbox" role="switch" checked={settings.firstFour} onChange={(e) => set({ firstFour: e.target.checked })} /></label>
         </details>
         <div className="actions">
           {canResume && <button className="primary" onClick={onResume}>{t.resume}</button>}
           <button className={canResume ? 'secondary' : 'primary'} onClick={onPlay}>{canResume ? t.newGame : t.play}</button>
-          <button className="secondary" onClick={onRules}>{t.rules}</button>
         </div>
-        <footer>
-          <nav aria-label={t.language}>
-            {LANGS.map(([l, name]) => (
-              <button key={l} lang={l} aria-pressed={l === settings.lang} onClick={() => set({ lang: l })}>{name}</button>
-            ))}
-          </nav>
-          {record.won + record.lost > 0 && <p>{t.record(record.won, record.lost)}</p>}
-        </footer>
+        {record.won + record.lost > 0 && <p className="record">{t.record(record.won, record.lost)}</p>}
       </div>
     </main>
   );

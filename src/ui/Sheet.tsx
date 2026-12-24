@@ -22,9 +22,14 @@ export function Rules({ t, onClose }: { t: Dict; onClose: () => void }) {
         <h2>{t.rules}</h2>
         <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
       </header>
+      <nav aria-label={t.rules} className="chips">
+        {t.sections.map((s, i) => (
+          <button key={s.title} onClick={() => document.getElementById(`rule${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{s.title}</button>
+        ))}
+      </nav>
       <p className="intro">{t.intro}</p>
-      {t.sections.map((s) => (
-        <section key={s.title}>
+      {t.sections.map((s, i) => (
+        <section key={s.title} id={`rule${i}`}>
           <h3>{s.title}</h3>
           <p>{s.text}</p>
           {s.ex.length > 0 && (
@@ -35,7 +40,8 @@ export function Rules({ t, onClose }: { t: Dict; onClose: () => void }) {
                     {played && <Face id={played} className="played" />}
                     {others.split(' ').map((id) => <Face key={id} id={id} className={played ? 'hit' : ''} />)}
                   </div>
-                  <figcaption>{caption}{points && <b dir="ltr">{points}</b>}</figcaption>
+                  {points && <b dir="ltr">{points}</b>}
+                  <figcaption>{caption}</figcaption>
                 </figure>
               ))}
             </div>

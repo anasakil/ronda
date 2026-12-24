@@ -11,8 +11,9 @@ export interface Board {
   dropLine: number;
   deck: Point;
   piles: [Point, Point];
-  /** Avatar position and size for each seat. The player has none. */
-  seats: (Point | null)[];
+  pileScale: [number, number];
+  /** Avatar position for each seat. */
+  seats: Point[];
   avatar: number;
   status: Point;
 }
@@ -66,6 +67,8 @@ export function layout(s: GameState, w: number, h: number, stage: Stage | null, 
   const pileX = (w + span) / 2 - 18 - (cw * 0.5) / 2;
   const piles: [Point, Point] = [{ x: pileX, y: stripY }, { x: pileX, y: topY }];
 
+  const pileScale: [number, number] = [h < 700 ? 0.38 : 0.48, h < 700 ? 0.42 : 0.48];
+
   s.deck.forEach((c, i) => {
     const k = Math.min(Math.floor((s.deck.length - i) / 5), 5);
     places[c.id] = { x: deck.x + k, y: deck.y - k, rot: 0, scale: 0.5, face: false, z: s.deck.length - i, delay: 0, stack: true };
@@ -73,7 +76,7 @@ export function layout(s: GameState, w: number, h: number, stage: Stage | null, 
   s.piles.forEach((pile, team) => pile.forEach((c, i) => {
     const k = Math.min(Math.floor(i / 5), 5);
     places[c.id] = {
-      x: piles[team].x + k, y: piles[team].y - k, rot: tilt(c.id) * 1.5, scale: team === 0 && h < 700 ? 0.38 : 0.48, face: false, z: 60 + i,
+      x: piles[team].x + k, y: piles[team].y - k, rot: tilt(c.id) * 1.5, scale: pileScale[team], face: false, z: 60 + i,
       delay: Math.max(0, pile.length - 1 - i) * motion.sweep, stack: true,
     };
   }));
@@ -85,13 +88,16 @@ export function layout(s: GameState, w: number, h: number, stage: Stage | null, 
   // Seats run anticlockwise: right, top, left.
   const sideX = wide ? edge / 2 + 14 : 4;
   // On a phone the side players sit level with the top row, half off the edge.
-  const sideY = wide ? cy + avatar * 0.4 : cy - (ch + gap);
+  const sideGap = cw * small * 1.25 + avatar / 2 + 20;
+  const sideTop = low ? 0 : topY + (ch * 0.5) / 2 + 18 + avatar / 2;
+  const sideY = Math.max(wide ? cy + avatar * 0.4 : cy - (ch + gap), sideTop + sideGap);
   const topCardsX = cx + (avatar + 8) / 2;
   const handSpan = cw * small * 0.5;
-  const sideSeat = (x: number): Point => ({ x, y: sideY - handSpan * 1.5 - cw * small * 0.5 - avatar / 2 - 20 });
-  const seats: (Point | null)[] = four
-    ? [null, sideSeat(w - Math.max(sideX, 38)), { x: topCardsX - cw * small - handSpan - avatar / 2, y: topY }, sideSeat(Math.max(sideX, 38))]
-    : [null, { x: topCardsX - cw * small - handSpan - avatar / 2, y: topY }];
+  const sideSeat = (x: number): Point => ({ x, y: sideY - sideGap });
+  const me: Point = { x: Math.max((w - span) / 2 + 16, 12) + avatar / 2, y: stripY - (low ? 0 : 4) };
+  const seats: Point[] = four
+    ? [me, sideSeat(w - Math.max(sideX, 38)), { x: topCardsX - cw * small - handSpan - avatar / 2, y: topY }, sideSeat(Math.max(sideX, 38))]
+    : [me, { x: topCardsX - cw * small - handSpan - avatar / 2, y: topY }];
 
   const n = s.config.seats;
   const each = Math.max(...s.hands.map((x) => x.length), 1);
@@ -125,7 +131,7 @@ export function layout(s: GameState, w: number, h: number, stage: Stage | null, 
   }
 
   return {
-    cw, ch, places, center: { x: cx, y: cy }, dropLine: handY - ch * handScale * 0.55, deck, piles, seats, avatar,
+    cw, ch, places, center: { x: cx, y: cy }, dropLine: handY - ch * handScale * 0.55, deck, piles, pileScale, seats, avatar,
     status: { x: cx, y: stripY - (low ? 0 : 6) },
   };
 }
