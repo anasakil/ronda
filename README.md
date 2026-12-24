@@ -18,6 +18,7 @@ npm run build    # static site in dist/, works from any folder
 | `src/game/` | Rules, scoring and computer players. Pure TypeScript, no React or browser code. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
 | `src/ui/useGame.ts` | Match flow and timing. |
+| `src/ui/Table.tsx` | Table, swipe and tap controls. |
 | `src/ui/` | Screens, text (`i18n.ts`), sound, saved game. |
 | `public/cards/` | The 40 cards. |
 
@@ -27,13 +28,16 @@ npm run build    # static site in dist/, works from any folder
 
 ## Rules used
 
-Based on https://pagat.com/fishing/ronda.html
+Checked against pagat.com, rasderb.com, rondaclub.app and aujourdhui.ma. Cafés differ, so these are the choices made here:
 
-- Ronda 1, tringa 5, called automatically. The strongest takes all the points; equal ones are split.
-- Taking the card just played: 1. With four players, third in a row 5, fourth 10.
-- Missa 1, except with the last card of the pack.
-- Each card above 20 is worth 1 point.
-- Not included: the 5-point bonus on the dealer's last card, a regional variation.
+- **Taking:** same rank, then every card that follows without a gap (7 is followed by 10).
+- **Darba:** taking the card just played, +1. The next player can answer with the same rank: +5 (bkhamsa), then +10 (bachra). An answer takes the cards back and cancels the previous points.
+- **Missa:** clearing the table, +1, added to a darba (2, 6 or 11). Never on the last card of the pack.
+- **Ronda** +1, **tringa** +5: called on the deal, settled when the hands are empty. The strongest takes all the points; equal ones are split.
+- **Dealer's last card (l9a3a):** +5 to the dealer's side with a 12; +5 to the others with a 1 or if nothing is taken. Can be turned off.
+- **4 first:** with four players, the first deal is 4 cards each and an empty table. Can be turned off.
+- **Count:** each card above 20 is worth 1 point. First to 21 or 41.
+- A win reached with a darba waits one turn, because it can still be answered.
 
 ## Changing the deck
 
@@ -47,4 +51,4 @@ Only use artwork you have the right to publish.
 
 ## Card artwork
 
-By Basquetteur (Wikimedia Commons), CC BY-SA 3.0. See `public/cards/LICENSE.md`.
+See `public/cards/LICENSE.md` for where each card comes from.

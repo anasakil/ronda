@@ -13,6 +13,10 @@ export type Team = 0 | 1;
 export interface Config {
   seats: 2 | 4;
   target: 21 | 41;
+  /** Dealer's last card (l9a3a): +5 with a 12, otherwise 5 to the others with a 1 or nothing. */
+  lastCard: boolean;
+  /** Four players: the first deal is four cards each with an empty table. */
+  firstFour: boolean;
 }
 
 export interface TableCard {
@@ -31,7 +35,8 @@ export type GameEvent =
   | { type: 'announce'; kind: 'ronda' | 'tringa'; seat: Seat }
   | { type: 'announcePoints'; team: Team; points: number }
   | { type: 'caida'; seat: Seat; team: Team; points: 1 | 5 | 10 }
-  | { type: 'missa'; seat: Seat; team: Team; points: 1 };
+  | { type: 'missa'; seat: Seat; team: Team; points: 1 }
+  | { type: 'lastCard'; reason: 'king' | 'ace' | 'nothing'; team: Team; points: 5 };
 
 export interface RoundSummary {
   cards: [number, number];
@@ -51,7 +56,9 @@ export interface GameState {
   scores: [number, number];
   lastTaker: Team | null;
   /** The card played just before, and how many of its rank were played in a row. */
-  chain: { rank: Rank; count: number; taken: string[] } | null;
+  chain: { rank: Rank; count: number; id: string; taken: string[]; team: Team; points: number } | null;
+  /** What each seat announced on this deal. Settled when the hands are empty. */
+  combos: Combo[];
   summary: RoundSummary | null;
   winner: Team | null;
 }
@@ -86,18 +93,20 @@ export function isValidOpening(cards: readonly Card[]): boolean {
 }
 
 function startRound(base: Pick<GameState, 'config' | 'scores' | 'round' | 'dealer'>, rng: Rng): GameState {
+  const open = !(base.config.firstFour && base.config.seats === 4);
   let pack = shuffle(DECK, rng);
-  while (!isValidOpening(pack.slice(0, 4))) pack = shuffle(DECK, rng);
+  while (open && !isValidOpening(pack.slice(0, 4))) pack = shuffle(DECK, rng);
   return {
     ...base,
     phase: 'deal',
     turn: nextSeat(base, base.dealer),
-    deck: pack.slice(4),
+    deck: open ? pack.slice(4) : pack,
     hands: Array.from({ length: base.config.seats }, () => []),
-    table: pack.slice(0, 4).map((card, slot) => ({ card, slot })),
+    table: pack.slice(0, open ? 4 : 0).map((card, slot) => ({ card, slot })),
     piles: [[], []],
     lastTaker: null,
     chain: null,
+    combos: [],
     summary: null,
     winner: null,
   };
@@ -116,61 +125,63 @@ export function nextRound(s: GameState, rng: Rng = Math.random): GameState {
   );
 }
 
-/** Adds points and ends the game as soon as a team reaches the target. */
 function award(s: GameState, team: Team, points: number): void {
-  if (s.winner !== null || points <= 0) return;
   s.scores = [...s.scores];
-  s.scores[team] += points;
-  if (s.scores[team] >= s.config.target) {
-    s.winner = team;
-    s.phase = 'over';
-  }
+  s.scores[team] = Math.max(0, s.scores[team] + points);
 }
 
-export type Combo = { kind: 'ronda' | 'tringa'; rank: Rank } | null;
+/** The highest score at or above the target wins. A tie plays on. */
+function checkWinner(s: GameState): void {
+  const [a, b] = s.scores;
+  if (Math.max(a, b) < s.config.target || a === b) return;
+  s.winner = a > b ? 0 : 1;
+  s.phase = 'over';
+}
 
+export type Combo = { kind: 'ronda' | 'tringa'; rank: Rank; points: number } | null;
+
+/** One pair is a ronda, three alike a tringa. In a four-card hand, two pairs or four alike count as two rondas. */
 export function comboOf(hand: readonly Card[]): Combo {
-  for (const c of hand) {
-    const n = hand.filter((h) => h.rank === c.rank).length;
-    if (n === 3) return { kind: 'tringa', rank: c.rank };
-    if (n === 2) return { kind: 'ronda', rank: c.rank };
-  }
-  return null;
+  const count = new Map<Rank, number>();
+  for (const c of hand) count.set(c.rank, (count.get(c.rank) ?? 0) + 1);
+  const three = [...count].find(([, n]) => n === 3);
+  if (three) return { kind: 'tringa', rank: three[0], points: 5 };
+  const pairs = [...count].filter(([, n]) => n === 2 || n === 4).sort((a, b) => b[0] - a[0]);
+  if (!pairs.length) return null;
+  return { kind: 'ronda', rank: pairs[0][0], points: pairs.reduce((sum, [, n]) => sum + n / 2, 0) };
 }
 
-/** Best combination takes the points of all. Equal best on both sides: split, rounded down. */
+/** Best announcement takes the points of all. Equal best on both sides: split, rounded down. */
 export function scoreCombos(combos: Combo[]): [number, number] {
   const strength = (c: Combo) => (c ? (c.kind === 'tringa' ? 100 : 0) + rankIndex(c.rank) : -1);
-  const best = Math.max(...combos.map(strength));
+  const best = Math.max(-1, ...combos.map(strength));
   if (best < 0) return [0, 0];
-  const pot = combos.reduce((sum, c) => sum + (c ? (c.kind === 'tringa' ? 5 : 1) : 0), 0);
+  const pot = combos.reduce((sum, c) => sum + (c?.points ?? 0), 0);
   const teams = new Set(combos.flatMap((c, seat) => (strength(c) === best ? [teamOf(seat)] : [])));
   if (teams.size === 2) return [Math.floor(pot / 2), Math.floor(pot / 2)];
   return teams.has(0) ? [pot, 0] : [0, pot];
 }
 
-/** Gives three cards to each seat and settles ronda / tringa. */
+/** Gives the next cards and announces ronda / tringa. The points wait until the hands are played. */
 export function deal(prev: GameState): Step {
   if (prev.phase !== 'deal') throw new Error('Not time to deal');
   const s: GameState = { ...prev, phase: 'play', chain: null, turn: nextSeat(prev, prev.dealer) };
   const n = s.config.seats;
+  const each = s.deck.length === DECK.length ? 4 : 3;
   s.hands = Array.from({ length: n }, (_, i) => {
     const order = (i - s.turn + n) % n;
-    return s.deck.slice(order * 3, order * 3 + 3).sort((a, b) => a.rank - b.rank);
+    return s.deck.slice(order * each, (order + 1) * each).sort((a, b) => a.rank - b.rank);
   });
-  s.deck = s.deck.slice(n * 3);
-
-  const combos = s.hands.map(comboOf);
-  const events: GameEvent[] = combos.flatMap((c, seat) =>
-    c ? [{ type: 'announce' as const, kind: c.kind, seat }] : [],
-  );
-  const points = scoreCombos(combos);
-  for (const team of [0, 1] as Team[]) {
-    if (!points[team]) continue;
-    events.push({ type: 'announcePoints', team, points: points[team] });
-    award(s, team, points[team]);
-  }
+  s.deck = s.deck.slice(n * each);
+  s.combos = s.hands.map(comboOf);
+  const events: GameEvent[] = s.combos.flatMap((c, seat) => (c ? [{ type: 'announce' as const, kind: c.kind, seat }] : []));
   return { state: s, events };
+}
+
+/** Ids a card would pick up if it were played now, including a darba answer that takes a pile back. */
+export function pickup(s: GameState, card: Card): string[] {
+  if (s.chain && s.chain.rank === card.rank && s.chain.count >= 2) return s.chain.taken;
+  return captureFor(card.rank, s.table).map((c) => c.id);
 }
 
 export const isLastDeal = (s: GameState): boolean => s.deck.length === 0;
@@ -188,52 +199,63 @@ export function play(prev: GameState, id: string): Step {
 
   const isFinalCard = isLastDeal(s) && s.hands.every((h) => h.length === 0);
   const streak = prev.chain?.rank === card.rank ? prev.chain : null;
+  const answered = streak !== null && streak.count >= 2;
+  const taken = pickup(prev, card);
 
-  if (streak && streak.count >= 2) {
-    // Third or fourth of the same rank in a row: take back the whole last capture.
-    const back = [...s.piles[0], ...s.piles[1]].filter((c) => streak.taken.includes(c.id));
-    s.piles = [
-      s.piles[0].filter((c) => !streak.taken.includes(c.id)),
-      s.piles[1].filter((c) => !streak.taken.includes(c.id)),
-    ];
-    s.piles[team].push(...back, card);
-    s.lastTaker = team;
-    s.chain = { rank: card.rank, count: streak.count + 1, taken: [...streak.taken, id] };
-    const points = streak.count === 2 ? 5 : 10;
-    events.push({ type: 'caida', seat, team, points });
-    award(s, team, points);
-  } else {
-    const taken = captureFor(card.rank, prev.table);
-    if (taken.length) {
-      const ids = taken.map((c) => c.id);
-      s.table = prev.table.filter((t) => !ids.includes(t.card.id));
-      s.piles[team].push(...taken, card);
-      s.lastTaker = team;
-      // The 5 and 10 point calls need a third and fourth player in the chain.
-      s.chain = streak && s.config.seats === 4 ? { rank: card.rank, count: 2, taken: [...ids, id] } : null;
-      if (streak) {
-        events.push({ type: 'caida', seat, team, points: 1 });
-        award(s, team, 1);
-      }
+  if (taken.length) {
+    if (answered) {
+      // The answer takes back everything the last darba won, and cancels its points.
+      const back = [...s.piles[0], ...s.piles[1]].filter((c) => taken.includes(c.id));
+      s.piles = [s.piles[0].filter((c) => !taken.includes(c.id)), s.piles[1].filter((c) => !taken.includes(c.id))];
+      s.piles[team].push(...back, card);
+      award(s, streak.team, -streak.points);
     } else {
-      s.table = [...prev.table, { card, slot: freeSlot(prev.table) }];
-      s.chain = { rank: card.rank, count: 1, taken: [] };
+      s.table = prev.table.filter((t) => !taken.includes(t.card.id));
+      s.piles[team].push(...prev.table.filter((t) => taken.includes(t.card.id)).map((t) => t.card), card);
     }
+    s.lastTaker = team;
+    s.chain = null;
+    if (streak) {
+      const points = ([1, 5, 10] as const)[streak.count - 1];
+      s.chain = { rank: card.rank, count: streak.count + 1, id, taken: [...taken, id], team, points };
+      events.push({ type: 'caida', seat, team, points });
+      award(s, team, points);
+    }
+  } else {
+    s.table = [...prev.table, { card, slot: freeSlot(prev.table) }];
+    s.chain = { rank: card.rank, count: 1, id, taken: [], team, points: 0 };
   }
 
   // Clearing the table scores, except with the very last card of the pack.
-  if (s.table.length === 0 && !isFinalCard) {
+  if (s.table.length === 0 && taken.length && !isFinalCard) {
     events.push({ type: 'missa', seat, team, points: 1 });
     award(s, team, 1);
   }
-
-  if (s.phase === 'over') return { state: s, events };
+  if (isFinalCard && s.config.lastCard) {
+    const reason = !taken.length ? 'nothing' : card.rank === 12 ? 'king' : card.rank === 1 ? 'ace' : null;
+    if (reason) {
+      const to = reason === 'king' ? team : ((1 - team) as Team);
+      events.push({ type: 'lastCard', reason, team: to, points: 5 });
+      award(s, to, 5);
+    }
+  }
 
   s.turn = nextSeat(s, seat);
   if (s.hands.every((h) => h.length === 0)) {
+    const combo = scoreCombos(s.combos);
+    for (const t of [0, 1] as Team[]) {
+      if (!combo[t]) continue;
+      events.push({ type: 'announcePoints', team: t, points: combo[t] });
+      award(s, t, combo[t]);
+    }
+    s.combos = [];
     if (s.deck.length) s.phase = 'deal';
     else finishRound(s);
   }
+
+  // A win reached with a darba waits one turn: the next player may still answer it.
+  const canAnswer = s.phase === 'play' && s.chain !== null && s.chain.count >= 2 && s.chain.count < 4 && s.hands[s.turn].length > 0;
+  if (!canAnswer) checkWinner(s);
   return { state: s, events };
 }
 

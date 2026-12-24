@@ -21,7 +21,7 @@ export function App() {
     document.documentElement.dir = settings.lang === 'ar' ? 'rtl' : 'ltr';
   }, [settings]);
 
-  const play = () => { unlockSound(); g.start({ seats: settings.seats, target: settings.target }, settings.level); };
+  const play = () => { unlockSound(); g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
 
   return (
     <>
@@ -30,7 +30,7 @@ export function App() {
           onSound={() => { unlockSound(); set({ sound: !settings.sound }); }}
           onHome={g.leave} onRules={() => setRules(true)} onAgain={play} />
       ) : (
-        <Home t={t} settings={settings} set={set} canResume={load<Saved | null>('game', null) !== null}
+        <Home t={t} settings={settings} set={set} canResume={load<Saved | null>('match', null) !== null}
           onPlay={play} onResume={() => { unlockSound(); g.resume(); }} onRules={() => setRules(true)} />
       )}
       {rules && <Rules t={t} onClose={() => setRules(false)} />}

@@ -12,7 +12,7 @@ const SUITS = {
   swords: ['swords', 'espadas', 'syouf', 'siouf'],
   clubs: ['clubs', 'bastos', 'zrawet', 'zrawt'],
 };
-const W = 400, H = 615, PAD = 14, PAPER = '#fffdf8';
+const W = 480, H = 738, PAD = 16, PAPER = '#fffdf8';
 
 const folder = process.argv[2];
 if (!folder) { console.error('Usage: npm run cards -- path/to/folder'); process.exit(1); }

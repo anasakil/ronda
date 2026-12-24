@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { DECK } from '../game/cards';
 import { teamOf, type GameState } from '../game/engine';
+import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
 import { BOTS, type Dict, type Lang } from './i18n';
 import { HomeIcon, MuteIcon, RulesIcon, SoundIcon, Star } from './icons';
 import { layout } from './layout';
 import { Sheet } from './Sheet';
-import { playSound } from './sound';
-import { DEAL_STEP, type useGame } from './useGame';
+import { Tally } from './Tally';
+import { TIME, type useGame } from './useGame';
 
 type Game = ReturnType<typeof useGame>;
 
@@ -25,55 +26,102 @@ function useSize() {
   return [ref, size] as const;
 }
 
+interface Drag { id: string; el: HTMLElement; x: number; y: number; lastX: number; lastY: number; at: number; vy: number; tilt: number; moved: boolean }
+const at = (p: { x: number; y: number }): CSSProperties => ({ left: p.x, top: p.y });
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, modalOpen }: {
   g: Game; t: Dict; lang: Lang; sound: boolean; modalOpen: boolean;
   onSound: () => void; onHome: () => void; onRules: () => void; onAgain: () => void;
 }) {
-  const { game, staged, calls, bubbles, hold } = g.view!;
+  const { game, stage, calls, bubbles, motion } = g.view!;
   const [ref, { w, h }] = useSize();
   const [picked, setPicked] = useState<string | null>(null);
-  const [touchPick, setTouchPick] = useState(false);
+  const [byTouch, setByTouch] = useState(false);
+  const drag = useRef<Drag | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
 
-  // Cards leave the pack one by one only right after a deal.
-  const dealt = game.hands.every((x) => x.length === 3);
-  const targets = g.targets(staged);
+  const targets = g.targets(stage?.id ?? null);
   const board = useMemo(
-    () => (w ? layout(game, w, h, dealt ? DEAL_STEP : 0, staged, targets) : null),
-    [game, staged, w, h],
+    () => (w ? layout(game, w, h, stage, targets, { deal: motion === 'deal' ? TIME.deal : 0, sweep: motion === 'sweep' ? TIME.sweep : 0, gather: TIME.gather }) : null),
+    [game, stage, motion, w, h],
   );
 
   const four = game.config.seats === 4;
   const names = BOTS[lang].map((n, i) => (i === 0 ? t.you : n));
   const teamNames = four ? [t.us, t.them] : [t.you, names[1]];
-  const myTurn = game.phase === 'play' && game.turn === 0 && !staged;
+  const myTurn = game.phase === 'play' && game.turn === 0 && !stage;
+  const hand = game.hands[0];
   const preview = myTurn ? g.targets(picked) : [];
 
-  useEffect(() => { setPicked(null); setTouchPick(false); }, [game]);
+  useEffect(() => { setPicked(null); setByTouch(false); }, [game]);
 
-  const playCard = (id: string) => { playSound('card'); setPicked(null); g.stage(id); };
+  // A darba lands hard: the table takes the hit.
+  useEffect(() => {
+    if (!calls.some((c) => c.names.some((n) => n.startsWith('c')))) return;
+    try { navigator.vibrate?.(calls[0].points >= 5 ? [30, 40, 60] : 25); } catch { /* not supported */ }
+    if (calm()) return;
+    const f = calls[0].points >= 5 ? 9 : 4;
+    ref.current?.animate([{ transform: 'none' }, { transform: `translate(${-f}px, ${f / 2}px)` }, { transform: `translate(${f}px, ${-f / 2}px)` }, { transform: `translate(${-f / 2}px, 0)` }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+  }, [calls]);
+
+  const play = (id: string) => { setPicked(null); g.playCard(id); };
   useEffect(() => {
     if (!myTurn || modalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      const c = game.hands[0][Number(e.key) - 1];
-      if (c) playCard(c.id);
-    };
+    const onKey = (e: KeyboardEvent) => { const c = hand[Number(e.key) - 1]; if (c) play(c.id); };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [myTurn, modalOpen, game]);
 
-  const status = game.phase === 'deal' ? t.dealing
-    : myTurn ? (touchPick && picked ? t.tapAgain : t.yourTurn)
-      : game.phase === 'play' ? t.turnOf(names[staged || game.turn !== 0 ? game.turn : 0]) : '';
-
-  const seatPos = (seat: number): CSSProperties => {
-    if (!board) return {};
-    const { rows, tableCenter, ch } = board;
-    if (seat === 0) return { left: w / 2, top: rows.bottom - (h < 520 ? 0 : 7) };
-    if ((!four || seat === 2) && h < 520) return { left: w / 2 - board.cw * 1.1 - 36, top: rows.top };
-    if (!four || seat === 2) return { left: w / 2, top: rows.top + ch * 0.3 + 12 };
-    const x = Math.max(rows.edge / 2 + 8, 44);
-    return { left: seat === 1 ? w - x : x, top: tableCenter.y + ch * 0.72 + 10 };
+  // The card follows the finger directly, without waiting for React.
+  const onDown = (e: PointerEvent<HTMLElement>, id: string) => {
+    if (e.button !== 0 || stage) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { id, el: e.currentTarget, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, at: e.timeStamp, vy: 0, tilt: 0, moved: false };
   };
+  const onMove = (e: PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < 7) return;
+      d.moved = true;
+      setDragId(d.id);
+    }
+    const dt = Math.max(1, e.timeStamp - d.at);
+    d.vy = d.vy * 0.5 + ((e.clientY - d.lastY) / dt) * 0.5;
+    d.tilt = d.tilt * 0.82 + Math.max(-16, Math.min(16, ((e.clientX - d.lastX) / dt) * 14)) * 0.18;
+    [d.lastX, d.lastY, d.at] = [e.clientX, e.clientY, e.timeStamp];
+    d.el.style.setProperty('--dx', `${dx}px`);
+    d.el.style.setProperty('--dy', `${dy}px`);
+    d.el.style.setProperty('--tilt', `${d.tilt}deg`);
+    const armed = board !== null && e.clientY - ref.current!.getBoundingClientRect().top < board.dropLine;
+    setPicked(armed ? d.id : null);
+  };
+  const onUp = (e: PointerEvent<HTMLElement>, cancelled = false) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    if (!d.moved) {
+      if (cancelled || !myTurn) return;
+      if (e.pointerType !== 'mouse' && picked !== d.id) { setPicked(d.id); setByTouch(true); } else play(d.id);
+      return;
+    }
+    const over = board !== null && e.clientY - ref.current!.getBoundingClientRect().top < board.dropLine;
+    const flick = d.vy < -0.55 && d.y - e.clientY > 24;
+    setDragId(null);
+    setPicked(null);
+    // Released positions animate from where the finger left the card.
+    requestAnimationFrame(() => ['--dx', '--dy', '--tilt'].forEach((v) => d.el.style.removeProperty(v)));
+    if (!cancelled && myTurn && (over || flick)) play(d.id);
+  };
+
+  const canTake = hand.some((c) => g.targets(c.id).length > 0);
+  const canDarba = game.chain !== null && hand.some((c) => c.rank === game.chain!.rank);
+  const status = game.phase === 'deal' ? t.dealing
+    : myTurn ? (byTouch && picked ? t.tapAgain : canDarba ? t.canDarba : canTake ? t.yourTurn : t.nothing)
+      : game.phase === 'play' && game.turn !== 0 ? t.turnOf(names[game.turn]) : '';
+  const lastId = game.chain?.count === 1 && !stage ? game.chain.id : null;
 
   return (
     <main className="game">
@@ -89,63 +137,59 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
       <div className="board" ref={ref} dir="ltr">
         {board && (
           <>
-            <span className="rosette" style={{ left: board.tableCenter.x, top: board.tableCenter.y }}><Star /><Star /></span>
+            <span className={`rosette ${dragId && myTurn ? 'open' : ''}`} style={at(board.center)}><Star /><Star /></span>
 
             {DECK.map((card) => {
               const p = board.places[card.id];
               if (!p) return null;
-              const mine = game.hands[0].some((c) => c.id === card.id) && staged !== card.id;
-              const up = mine && myTurn && picked === card.id;
-              const lit = preview.includes(card.id) || targets.includes(card.id);
-              const style: CSSProperties = {
-                width: board.cw, height: board.ch, zIndex: p.z,
-                transform: `translate(${p.x - board.cw / 2}px, ${p.y - board.ch / 2 - (up ? 12 : 0)}px) rotate(${up ? 0 : p.rot}deg) scale(${p.scale})`,
-                transitionDelay: `${p.delay}ms`,
-              };
-              const inner = (
-                <span className={`flip ${p.face ? 'up' : ''}`} style={{ transitionDelay: `${p.delay}ms` }}>
-                  <Face card={card} /><Back />
-                </span>
-              );
-              const cls = `card ${p.stack ? 'stack' : ''} ${lit ? 'lit' : ''} ${mine && !myTurn ? 'wait' : ''}`;
+              const mine = stage?.id !== card.id && hand.some((c) => c.id === card.id);
+              const up = mine && myTurn && picked === card.id && dragId !== card.id;
+              const cls = ['card', p.stack && 'stack', (preview.includes(card.id) || (stage?.at === 'play' && targets.includes(card.id))) && 'lit',
+                lastId === card.id && 'last', dragId === card.id && 'drag', stage?.id === card.id && 'played', mine && 'mine'].filter(Boolean).join(' ');
+              const style = {
+                width: board.cw, height: board.ch, zIndex: dragId === card.id ? 250 : up ? 140 : p.z,
+                '--x': `${p.x - board.cw / 2}px`, '--y': `${p.y - board.ch / 2 - (up ? 18 : 0)}px`,
+                '--r': `${up ? 0 : p.rot}deg`, '--s': up ? p.scale * 1.04 : p.scale, '--delay': `${p.delay}ms`,
+              } as CSSProperties;
+              const inner = <span className="lift"><span className={`flip ${p.face ? 'up' : ''}`}><Face id={card.id} /><Back /></span></span>;
               if (!mine) return <div key={card.id} className={cls} style={style} aria-hidden={!p.face}>{inner}</div>;
               return (
-                <button key={card.id} className={`${cls} mine`} style={style} aria-label={`${card.rank} ${card.suit}`} aria-disabled={!myTurn}
-                  onPointerEnter={(e) => { if (e.pointerType === 'mouse') { setPicked(card.id); setTouchPick(false); } }}
-                  onPointerLeave={(e) => { if (e.pointerType === 'mouse') setPicked(null); }}
+                <button key={card.id} className={cls} style={style} aria-label={`${card.rank} ${card.suit}`} aria-disabled={!myTurn}
+                  onPointerDown={(e) => onDown(e, card.id)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => onUp(e, true)}
+                  onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !drag.current) { setPicked(card.id); setByTouch(false); } }}
+                  onPointerLeave={(e) => { if (e.pointerType === 'mouse' && !drag.current) setPicked(null); }}
                   onFocus={(e) => { if (e.target.matches(':focus-visible')) setPicked(card.id); }}
-                  onClick={(e) => {
-                    if (!myTurn) return;
-                    const touch = (e.nativeEvent as PointerEvent).pointerType === 'touch';
-                    if (touch && picked !== card.id) { setPicked(card.id); setTouchPick(true); } else playCard(card.id);
-                  }}>
+                  onKeyDown={(e) => { if (myTurn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(card.id); } }}>
                   {inner}
                 </button>
               );
             })}
 
-            {names.map((name, seat) => seat > 0 && seat < game.config.seats && (
-              <span key={seat} className={`seat ${game.turn === seat && game.phase === 'play' ? 'on' : ''}`} style={seatPos(seat)} dir="auto">{name}</span>
+            {board.seats.map((p, seat) => p && (
+              <div key={seat} className={`seat ${game.turn === seat && game.phase === 'play' ? 'on' : ''} team${teamOf(seat)}`} style={{ ...at(p), '--size': `${board.avatar}px` } as CSSProperties}>
+                <span className="portrait"><Avatar seat={seat} /></span>
+                <span className="name" dir="auto">{names[seat]}</span>
+                {game.dealer === seat && <span className="dealer" title={t.dealer}><span className="sr">{t.dealer}</span></span>}
+                {bubbles.map((b) => b.seat === seat && <span key={b.kind} className="bubble">{t[b.kind]}</span>)}
+              </div>
             ))}
-            <span className={`seat me ${myTurn ? 'on' : ''}`} style={seatPos(0)} dir="auto" role="status">{status}</span>
-            {bubbles.map((b) => (
-              <span key={b.seat} className="bubble" style={{ ...seatPos(b.seat), animationDelay: '900ms' }}>{t[b.kind]}</span>
-            ))}
+            <span className={`status ${myTurn ? 'on' : ''}`} style={at(board.status)} dir="auto" role="status">{status}</span>
+            {bubbles.map((b) => b.seat === 0 && <span key="me" className="bubble mine-bubble" style={at({ x: w / 2, y: board.status.y - 38 })}>{t[b.kind]}</span>)}
 
-            {game.deck.length > 0 && <Count n={game.deck.length} x={board.places[game.deck[0].id].x} y={board.rows.top} label={t.left} />}
-            {game.piles.map((p, i) => p.length > 0 && (
-              <Count key={i} n={p.length} x={board.places[p[0].id].x} y={i ? board.rows.top : board.rows.bottom} label={t.cards} />
-            ))}
+            {game.deck.length > 0 && <Count n={game.deck.length} p={board.deck} label={t.left} />}
+            {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={board.piles[i]} label={t.cards} />)}
 
-            <div className="calls" style={{ left: board.tableCenter.x, top: board.tableCenter.y }} aria-live="polite">
-              {calls.map((c) => (
-                <div key={c.key} className={`call ${c.team ? 'theirs' : ''} ${c.points >= 5 ? 'big' : ''}`}
-                  style={{ animationDelay: hold > 1400 ? `${hold - 1500}ms` : '0ms' }}>
-                  <Star />
-                  <span className="call-text" dir="auto">
-                    <small>{teamNames[c.team]}</small>
-                    <strong>{c.names.map((n) => t[n]).join(' + ')}</strong>
-                    <b>+{c.points}</b>
+            <div className="calls" style={at(board.center)} aria-live="polite">
+              {calls.map((c, i) => (
+                <div key={c.key} className={`call ${c.team ? 'theirs' : ''} ${c.points >= 5 ? 'big' : ''}`} style={{ '--at': `${i * TIME.call}ms` } as CSSProperties}>
+                  {c.names.includes('missa') && <span className="ripple"><Star /><Star /></span>}
+                  <span className="stamp">
+                    <Star />
+                    <span className="call-text" dir="auto">
+                      <small>{teamNames[c.team]}</small>
+                      <strong>{c.names.map((n) => <span key={n}>{t[n]}</span>)}</strong>
+                      <b>+{c.points}</b>
+                    </span>
                   </span>
                 </div>
               ))}
@@ -155,14 +199,14 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
       </div>
 
       {(game.phase === 'roundEnd' || game.phase === 'over') && !modalOpen && (
-        <Results game={game} t={t} names={teamNames} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
+        <Results key={`${game.round}${game.phase}`} wait={calls.length * TIME.call + 900} game={game} t={t} names={teamNames} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
       )}
     </main>
   );
 }
 
-const Count = ({ n, x, y, label }: { n: number; x: number; y: number; label: string }) => (
-  <span className="count" style={{ left: x, top: y }}>{n}<span className="sr"> {label}</span></span>
+const Count = ({ n, p, label }: { n: number; p: { x: number; y: number }; label: string }) => (
+  <span className="count" style={at(p)}><span key={n}>{n}</span><span className="sr"> {label}</span></span>
 );
 
 function Score({ game, names }: { game: GameState; names: string[] }) {
@@ -172,34 +216,53 @@ function Score({ game, names }: { game: GameState; names: string[] }) {
         <div key={team} className={teamOf(game.turn) === team && game.phase === 'play' ? 'on' : ''}>
           <dt>{names[team]}</dt>
           <dd><span key={n}>{n}</span><i>/{game.config.target}</i></dd>
-          <div className="track"><i style={{ transform: `scaleX(${Math.min(1, n / game.config.target)})` }} /></div>
+          <Tally n={n} />
         </div>
       ))}
     </dl>
   );
 }
 
-function Results({ game, t, names, onNext, onAgain, onHome }: {
-  game: GameState; t: Dict; names: string[]; onNext: () => void; onAgain: () => void; onHome: () => void;
+/** Counts up, so the end of a round reads like cards being counted out. */
+function Up({ to, from = 0, delay = 0 }: { to: number; from?: number; delay?: number }) {
+  const [n, setN] = useState(calm() ? to : from);
+  useEffect(() => {
+    if (calm()) return;
+    let frame = 0;
+    const start = performance.now() + delay;
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start) / 700));
+      setN(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <>{n}</>;
+}
+
+function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
+  game: GameState; wait: number; t: Dict; names: string[]; onNext: () => void; onAgain: () => void; onHome: () => void;
 }) {
   const [show, setShow] = useState(false);
-  useEffect(() => { const id = setTimeout(() => setShow(true), 1300); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = setTimeout(() => setShow(true), wait); return () => clearTimeout(id); }, []);
   if (!show) return null;
   const over = game.phase === 'over';
   const title = over ? (game.winner === 0 ? t.won : t.lost) : t.roundDone(game.round);
+  const { summary } = game;
   return (
     <Sheet label={title} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
       <h2>{title}</h2>
       <table>
         <thead><tr><td /><th scope="col">{names[0]}</th><th scope="col">{names[1]}</th></tr></thead>
         <tbody>
-          {game.summary && (
+          {summary && (
             <>
-              <tr><th scope="row">{t.taken}</th>{game.summary.cards.map((n, i) => <td key={i}>{n}</td>)}</tr>
-              <tr><th scope="row">{t.bonus}</th>{game.summary.points.map((n, i) => <td key={i}>{n ? `+${n}` : 0}</td>)}</tr>
+              <tr><th scope="row">{t.taken}</th>{summary.cards.map((n, i) => <td key={i}><Up to={n} delay={200} /></td>)}</tr>
+              <tr><th scope="row">{t.bonus}</th>{summary.points.map((n, i) => <td key={i}>{n ? <>+<Up to={n} delay={800} /></> : 0}</td>)}</tr>
             </>
           )}
-          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}>{n}</td>)}</tr>
+          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={1300} /></td>)}</tr>
         </tbody>
       </table>
       <div className="actions">

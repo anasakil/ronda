@@ -11,10 +11,10 @@ export function chooseCard(s: GameState, level: Level, rng: Rng = Math.random): 
   const hand = s.hands[s.turn];
   if (level === 'easy') {
     const taking = hand.filter((c) => captureFor(c.rank, s.table).length);
-    const pool = taking.length && rng() < 0.75 ? taking : hand;
+    const pool = taking.length && rng() < 0.6 ? taking : hand;
     return pool[Math.floor(rng() * pool.length)].id;
   }
-  const noise = level === 'normal' ? 1.2 : 0.01;
+  const noise = level === 'normal' ? 0.8 : 0.01;
   let best = hand[0];
   let bestValue = -Infinity;
   for (const card of hand) {
@@ -41,6 +41,15 @@ function evaluate(s: GameState, card: Card, counts: boolean): number {
     after = [...s.table, { card, slot: -1 }];
   }
 
+  // Dropping one of a pair sets a trap: if it is hit, we can answer for five.
+  if (!taken.length && !chained && s.hands[seat].filter((c) => c.rank === card.rank).length > 1) value += 0.9;
+
+  // The dealer keeps a 12 for the last card, and gets rid of an ace.
+  if (s.config.lastCard && isLastDeal(s) && seat === s.dealer && s.hands[seat].length > 1) {
+    if (card.rank === 12) value -= 2.5;
+    if (card.rank === 1) value += 1.5;
+  }
+
   // Taking late in the pack also decides who keeps the leftovers.
   if (isLastDeal(s) && (taken.length || chained >= 2)) value += after.length * 0.3;
 
@@ -62,7 +71,7 @@ function evaluate(s: GameState, card: Card, counts: boolean): number {
     if (loot.length && loot.length === after.length) cost += 1.5;
     if (rank === card.rank) {
       if (!taken.length && !chained) cost += 1.5;
-      else if (chained === 1 && s.config.seats === 4) cost += 7;
+      else if (chained === 1) cost += 7;
     }
     threat += chance * cost;
   }

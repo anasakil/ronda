@@ -12,10 +12,10 @@ const seeded = (seed: number): Rng => () => {
 
 function setup(over: Partial<GameState> & { hands: Card[][] }): GameState {
   return {
-    config: { seats: over.hands.length as 2 | 4, target: 41 },
+    config: { seats: over.hands.length as 2 | 4, target: 41, lastCard: true, firstFour: true },
     phase: 'play', round: 1, dealer: over.hands.length - 1, turn: 0,
     deck: [c('clubs-01'), c('clubs-02')], table: [], piles: [[], []], scores: [0, 0],
-    lastTaker: null, chain: null, summary: null, winner: null, ...over,
+    lastTaker: null, chain: null, combos: [], summary: null, winner: null, ...over,
   };
 }
 
@@ -47,11 +47,11 @@ describe('scoring', () => {
       hands: [[c('cups-05'), c('cups-02')], [c('coins-05'), c('coins-02')], [c('swords-05'), c('swords-02')], [c('clubs-05'), c('clubs-03')]],
     });
     for (const id of ['cups-05', 'coins-05', 'swords-05']) s = play(s, id).state;
-    expect(s.scores).toEqual([5, 1]);
+    expect(s.scores).toEqual([5, 0]);
     expect(s.piles[0]).toHaveLength(4);
     expect(s.piles[1]).toHaveLength(0);
     s = play(s, 'clubs-05').state;
-    expect(s.scores).toEqual([5, 11]);
+    expect(s.scores).toEqual([0, 10]);
     expect(s.piles[1]).toHaveLength(5);
   });
   it('does not score a match on a card taken from the table earlier', () => {
@@ -64,6 +64,10 @@ describe('scoring', () => {
     const s = setup({ deck: [], table: t('cups-05'), hands: [[c('coins-05')], []] });
     const r = play(s, 'coins-05');
     expect(r.events).toEqual([]);
+    const last = (table: string, card: string) => play(setup({ deck: [], table: t(table), hands: [[c(card)], []] }), card).state.scores;
+    expect(last('cups-12', 'coins-12')).toEqual([5, 0]);
+    expect(last('cups-01', 'coins-01')).toEqual([0, 5]);
+    expect(last('cups-05', 'coins-07')).toEqual([0, 5]);
     expect(r.state.phase).toBe('roundEnd');
   });
   it('gives all announcements to the best one and splits ties', () => {
@@ -72,6 +76,29 @@ describe('scoring', () => {
     expect(scoreCombos([r('cups-02', 'coins-02', 'clubs-02'), r('cups-12', 'coins-12')])).toEqual([6, 0]);
     expect(scoreCombos([r('cups-05', 'coins-05'), r('clubs-05', 'swords-05')])).toEqual([1, 1]);
     expect(scoreCombos([null, null])).toEqual([0, 0]);
+  });
+  it('lets two players answer a darba, and cancels the first point', () => {
+    let s = setup({ table: t('cups-01'), hands: [[c('cups-05'), c('swords-05'), c('cups-02')], [c('coins-05'), c('coins-02')]] });
+    for (const id of ['cups-05', 'coins-05', 'swords-05']) s = play(s, id).state;
+    expect(s.scores).toEqual([5, 0]);
+    expect(s.piles[0]).toHaveLength(3);
+  });
+  it('holds a win made with a darba for one turn', () => {
+    const hands = (third: string) => [[c('cups-05'), c(third), c('cups-02')], [c('coins-05'), c('coins-02')]];
+    const run = (third: string) => {
+      let s = setup({ scores: [0, 40], table: t('cups-01', 'cups-07'), hands: hands(third) });
+      s = play(play(s, 'cups-05').state, 'coins-05').state;
+      expect(s.phase).toBe('play');
+      return play(s, third).state;
+    };
+    expect(run('cups-03').winner).toBe(1);
+    expect(run('swords-05').winner).toBe(null);
+  });
+  it('settles ronda when the hands are empty', () => {
+    const s = setup({ combos: [comboOf(['cups-02', 'coins-02'].map(c)), null], table: t('cups-05'), hands: [[c('coins-07')], []] });
+    const r = play(s, 'coins-07');
+    expect(r.events).toEqual([{ type: 'announcePoints', team: 0, points: 1 }]);
+    expect(comboOf(['cups-02', 'coins-02', 'cups-07', 'coins-07'].map(c))).toEqual({ kind: 'ronda', rank: 7, points: 2 });
   });
   it('ends the game the moment the target is reached', () => {
     const s = setup({ scores: [40, 0], table: t('cups-05'), hands: [[c('coins-05'), c('cups-01')], [c('cups-02')]] });
@@ -83,7 +110,7 @@ describe('scoring', () => {
 
 function simulate(seats: 2 | 4, seed: number, levels: [Level, Level]): GameState {
   const rng = seeded(seed);
-  let s = newGame({ seats, target: 41 }, rng);
+  let s = newGame({ seats, target: 41, lastCard: true, firstFour: seed % 3 !== 0 }, rng);
   for (let guard = 0; s.phase !== 'over'; guard++) {
     if (guard > 5000) throw new Error('Game never ends');
     if (s.phase === 'deal') s = deal(s).state;
@@ -111,7 +138,6 @@ describe('full games', () => {
     };
     const hardNormal = rate('hard', 'normal');
     const normalEasy = rate('normal', 'easy');
-    console.log({ hardNormal, normalEasy });
     expect(hardNormal).toBeGreaterThan(0.5);
     expect(normalEasy).toBeGreaterThan(0.55);
   }, 60000);
