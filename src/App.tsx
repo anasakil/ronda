@@ -1,17 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { cleanCode, CODE_LENGTH } from './online/protocol';
+import { Friends, Lobby } from './ui/Friends';
 import { DICTS } from './ui/i18n';
 import { Home } from './ui/Home';
-import { Rules } from './ui/Sheet';
+import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
 import { load, loadSettings, save, type Saved, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { useGame } from './ui/useGame';
+import { serverReady, useOnline } from './ui/useOnline';
+
+const codeInLink = () => { const c = location.hash.slice(1); return c.length === CODE_LENGTH && cleanCode(c) === c.toUpperCase() ? c.toUpperCase() : ''; };
+const setHash = (code: string) => history.replaceState(null, '', code ? `#${code}` : location.pathname + location.search);
 
 export function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [rules, setRules] = useState(false);
-  const g = useGame(rules);
+  // null while checking: the button keeps its place, so nothing moves under the finger.
+  const [online, setOnline] = useState<boolean | null>(() => (load('online', true) ? null : false));
+  const [name, setName] = useState(() => load<string>('name', ''));
+  const [face, setFace] = useState(() => load<number>('face', 0));
+  const [invite, setInvite] = useState('');
+  const [friends, setFriends] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
   const t = DICTS[settings.lang];
+  const g = useGame(rules);
+  const close = useCallback(() => { setCode(null); setAsking(false); save('table', null); setHash(''); }, []);
+  const o = useOnline(code, name, face, close);
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }));
 
   useEffect(() => {
@@ -21,17 +37,46 @@ export function App() {
     document.documentElement.dir = settings.lang === 'ar' ? 'rtl' : 'ltr';
   }, [settings]);
 
+  // A link opens the invitation; a refresh in the middle of a match goes straight back to the chair.
+  useEffect(() => {
+    const read = () => {
+      const c = codeInLink();
+      if (!c) return;
+      if (load('table', '') === c && load('name', '')) setCode(c);
+      else { setInvite(c); setFriends(true); }
+    };
+    void serverReady().then((ok) => { setOnline(ok); save('online', ok); if (ok) read(); });
+    addEventListener('hashchange', read);
+    return () => removeEventListener('hashchange', read);
+  }, []);
+
+  const join = (c: string) => { unlockSound(); g.leave(); setFriends(false); setInvite(''); save('table', c); setHash(c); setCode(c); };
   const play = () => { unlockSound(); g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const common = { t, lang: settings.lang, sound: settings.sound, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   return (
     <>
-      {g.view ? (
-        <Table g={g} t={t} lang={settings.lang} sound={settings.sound} modalOpen={rules}
-          onSound={() => { unlockSound(); set({ sound: !settings.sound }); }}
-          onHome={g.leave} onRules={() => setRules(true)} onAgain={play} />
+      {code && o.trouble ? (
+        <main className="lobby"><p className="wait-note" role="alert">{t.on[o.trouble]}</p><button className="primary" onClick={close}>{t.home}</button></main>
+      ) : code && o.view ? (
+        <Table g={o} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
+      ) : code ? (
+        <Lobby t={t} lang={settings.lang} o={o} />
+      ) : g.view ? (
+        <Table g={g} {...common} modalOpen={rules} onHome={g.leave} onAgain={play} />
       ) : (
-        <Home t={t} settings={settings} set={set} canResume={load<Saved | null>('match', null) !== null}
+        <Home t={t} settings={settings} set={set} canResume={load<Saved | null>('match', null) !== null} online={online} onFriends={() => setFriends(true)}
           onPlay={play} onResume={() => { unlockSound(); g.resume(); }} onRules={() => setRules(true)} />
+      )}
+      {friends && !code && (
+        <Friends t={t} settings={settings} name={name} face={face} onFace={(f) => { setFace(f); save('face', f); }} invite={invite} onJoin={join} onName={(n) => { setName(n); save('name', n); }}
+          onClose={() => { setFriends(false); if (invite) { setInvite(''); setHash(''); } }} />
+      )}
+      {asking && (
+        <Sheet label={t.on.leave} onClose={() => setAsking(false)} className="ask">
+          <p>{t.on.leaveAsk}</p>
+          <div className="actions"><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary" onClick={o.leave}>{t.on.leave}</button></div>
+        </Sheet>
       )}
       {rules && <Rules t={t} onClose={() => setRules(false)} />}
     </>

@@ -1,0 +1,108 @@
+import { useState } from 'react';
+import { cleanCode, cleanName, CODE_LENGTH, FACES } from '../online/protocol';
+import { Avatar } from './Avatar';
+import { CloseIcon, CopyIcon, HomeIcon, ShareIcon, SwapIcon } from './icons';
+import { BOTS, type Dict, type Lang } from './i18n';
+import { Sheet } from './Sheet';
+import type { Settings } from './storage';
+import { createTable, type Online } from './useOnline';
+
+/** Choose a name, then open a table or join one with its code. */
+export function Friends({ t, settings, name, face, onFace, invite, onName, onJoin, onClose }: {
+  t: Dict; settings: Settings; name: string; face: number; onFace: (f: number) => void; invite: string; onName: (n: string) => void; onJoin: (code: string) => void; onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(name);
+  const [code, setCode] = useState(invite);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const ok = cleanName(draft).length > 0;
+  const keep = () => { onName(cleanName(draft)); };
+  const open = async () => {
+    setBusy(true); setError('');
+    try { const c = await createTable(settings); keep(); onJoin(c); } catch { setError(t.on.openFailed); setBusy(false); }
+  };
+  const join = () => { if (ok && code.length === CODE_LENGTH) { keep(); onJoin(code); } };
+  return (
+    <Sheet label={t.on.friends} onClose={onClose} className="friends">
+      <header>
+        <h2>{invite ? t.on.invited : t.on.friends}</h2>
+        <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
+      </header>
+      <label className="field" htmlFor="player-name">{t.on.name}
+        <input id="player-name" value={draft} maxLength={14} autoComplete="nickname" enterKeyHint="done" onChange={(e) => setDraft(e.target.value)} />
+      </label>
+      <div className="faces" role="radiogroup" aria-label={t.on.face}>
+        {Array.from({ length: FACES }, (_, i) => (
+          <button key={i} type="button" role="radio" aria-checked={i === face} aria-label={`${t.on.face} ${i + 1}`} onClick={() => onFace(i)}><span className="portrait"><Avatar seat={i} /></span></button>
+        ))}
+      </div>
+      {!invite && (
+        <>
+          <button className="primary" disabled={!ok || busy} onClick={open}>{busy ? t.on.opening : t.on.create}</button>
+          <p className="hint">{settings.seats === 4 ? t.teams : t.duel}, {settings.target} {t.points}</p>
+          <p className="or"><span>{t.on.or}</span></p>
+        </>
+      )}
+      <form className="join" onSubmit={(e) => { e.preventDefault(); join(); }}>
+        <label className="field" htmlFor="table-code">{t.on.code}
+          <input id="table-code" dir="ltr" className="code" value={code} placeholder="•••••" autoComplete="off" autoCapitalize="characters" spellCheck={false} onChange={(e) => setCode(cleanCode(e.target.value))} />
+        </label>
+        <button className={invite ? 'primary' : 'secondary'} disabled={!ok || code.length !== CODE_LENGTH}>{t.on.join}</button>
+      </form>
+      {error && <p className="error" role="alert">{error}</p>}
+    </Sheet>
+  );
+}
+
+/** The table before the match: who sits where, and how to invite. */
+export function Lobby({ t, lang, o }: { t: Dict; lang: Lang; o: Online }) {
+  const [copied, setCopied] = useState(false);
+  const table = o.table;
+  if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
+  const link = `${location.origin}${location.pathname}#${table.code}`;
+  const text = `${t.on.inviteText} ${link}`;
+  const host = table.chairs[0].host;
+  const chairs = [...table.chairs].sort((a, b) => a.at - b.at);
+  const people = chairs.filter((c) => c.human).length;
+  const share = async () => {
+    try {
+      if (navigator.share) return await navigator.share({ text });
+      await navigator.clipboard.writeText(link);
+      setCopied(true); setTimeout(() => setCopied(false), 2000);
+    } catch { /* closed by the player */ }
+  };
+  const chair = (at: number) => {
+    const c = chairs[at], me = c === table.chairs[0];
+    return (
+      <li key={at} className={`${c.human ? 'taken' : ''} ${me ? 'me' : ''} team${at % 2}`}>
+        <span className="portrait"><Avatar seat={c.face} /></span>
+        <strong dir="auto">{c.human ? c.name : BOTS[lang][at] || t.on.computer}</strong>
+        <small>{me ? t.you : c.human ? (c.connected ? (c.host ? t.on.host : t.on.here) : t.on.away) : t.on.computer}</small>
+        {!c.human && <button className="sit" onClick={() => o.send({ t: 'sit', at })}><SwapIcon />{t.on.sit}</button>}
+      </li>
+    );
+  };
+  return (
+    <main className="lobby">
+      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{t.on.table}</h1></header>
+      <section className="ticket">
+        <p>{t.on.code}</p>
+        <output dir="ltr">{table.code}</output>
+        <div className="actions">
+          <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer"><ShareIcon />WhatsApp</a>
+          <button className="secondary" onClick={share}><CopyIcon />{copied ? t.on.copied : t.on.share}</button>
+        </div>
+      </section>
+      {table.config.seats === 4 ? (
+        <div className="teams">
+          {[0, 1].map((team) => <section key={team}><h2>{table.chairs[0].at % 2 === team ? t.us : t.them}</h2><ul>{[team, team + 2].map(chair)}</ul></section>)}
+        </div>
+      ) : <ul className="duel">{[0, 1].map(chair)}</ul>}
+      <div className="go">
+        {host ? <button className="primary" onClick={() => o.send({ t: 'start' })}>{t.on.start}</button> : <p className="wait-note" role="status">{t.on.waitHost}</p>}
+        <p className="hint">{people < table.config.seats ? t.on.fill : `${table.config.target} ${t.points}`}</p>
+      </div>
+      {!o.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
+    </main>
+  );
+}

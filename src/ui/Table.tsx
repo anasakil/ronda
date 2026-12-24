@@ -4,13 +4,14 @@ import { teamOf, type GameState } from '../game/engine';
 import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
 import { BOTS, type Dict, type Lang } from './i18n';
-import { HomeIcon, MuteIcon, RulesIcon, SoundIcon, Star } from './icons';
+import { ChatIcon, HomeIcon, MuteIcon, RulesIcon, SoundIcon, Star } from './icons';
 import { layout } from './layout';
 import { Sheet } from './Sheet';
 import { Tally } from './Tally';
-import { TIME, type useGame } from './useGame';
-
-type Game = ReturnType<typeof useGame>;
+import { TIME } from '../game/calls';
+import { PHRASES } from '../online/protocol';
+import type { Match } from './useGame';
+import type { Online } from './useOnline';
 
 function useSize() {
   const ref = useRef<HTMLDivElement>(null);
@@ -30,8 +31,8 @@ interface Drag { id: string; el: HTMLElement; x: number; y: number; lastX: numbe
 const at = (p: { x: number; y: number }): CSSProperties => ({ left: p.x, top: p.y });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, modalOpen }: {
-  g: Game; t: Dict; lang: Lang; sound: boolean; modalOpen: boolean;
+export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onAgain, modalOpen }: {
+  g: Match; online?: Online; t: Dict; lang: Lang; sound: boolean; modalOpen: boolean;
   onSound: () => void; onHome: () => void; onRules: () => void; onAgain: () => void;
 }) {
   const { game, stage, calls, bubbles, motion } = g.view!;
@@ -48,9 +49,14 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
   );
 
   const four = game.config.seats === 4;
-  const names = BOTS[lang].map((n, i) => (i === 0 ? t.you : n));
+  const chairs = online?.table?.chairs;
+  const avatars = chairs ? chairs.map((c) => c.face) : [0, 1, 2, 3];
+  const names = chairs
+    ? chairs.map((c, i) => (i === 0 ? t.you : c.human ? c.name : BOTS[lang][c.at] || t.on.computer))
+    : BOTS[lang].map((n, i) => (i === 0 ? t.you : n));
+  const [talk, setTalk] = useState(false);
   const teamNames = four ? [t.us, t.them] : [t.you, names[1]];
-  const myTurn = game.phase === 'play' && game.turn === 0 && !stage;
+  const myTurn = game.phase === 'play' && game.turn === 0 && !stage && (!online || online.linked);
   const hand = game.hands[0];
   const preview = myTurn ? g.targets(picked) : [];
 
@@ -134,7 +140,7 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
         </div>
       </header>
 
-      <div className="board" ref={ref} dir="ltr">
+      <div className={`board ${motion === 'still' ? 'still' : ''}`} ref={ref} dir="ltr">
         {board && (
           <>
             <span className={`rosette ${dragId && myTurn ? 'open' : ''}`} style={at(board.center)}><Star /><Star /></span>
@@ -166,8 +172,12 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
             })}
 
             {board.seats.map((p, seat) => p && (
-              <div key={seat} className={`seat ${seat === 0 ? 'me' : ''} ${game.turn === seat && game.phase === 'play' ? 'on' : ''} team${teamOf(seat)}`} style={{ ...at(p), '--size': `${board.avatar}px` } as CSSProperties}>
-                <span className="portrait"><Avatar seat={seat} /></span>
+              <div key={seat} className={`seat ${seat === 0 ? 'me' : ''} ${game.turn === seat && game.phase === 'play' ? 'on' : ''} team${teamOf(seat)} ${chairs && chairs[seat].human && !chairs[seat].connected ? 'away' : ''}`} style={{ ...at(p), '--size': `${board.avatar}px` } as CSSProperties}>
+                <span className="portrait"><Avatar seat={avatars[seat]} /></span>
+                {online?.timer && game.turn === seat && game.phase === 'play' && !stage && (
+                  <svg key={online.timer.key} className="clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" pathLength="100" style={{ animationDuration: `${online.timer.ms}ms` }} /></svg>
+                )}
+                {online?.said[seat] && <span key={online.said[seat].key} className="bubble said" dir="auto">{t.on.phrases[online.said[seat].phrase]}</span>}
                 <span className="name" dir="auto">{names[seat]}</span>
                 {game.dealer === seat && <span className="dealer" title={t.dealer}><span className="sr">{t.dealer}</span></span>}
                 {bubbles.map((b) => b.seat === seat && <span key={b.kind} className="bubble">{t[b.kind]}</span>)}
@@ -175,6 +185,13 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
             ))}
             <span className={`status ${myTurn ? 'on' : ''}`} style={at(board.status)} dir="auto" role="status">{status}</span>
             
+            {online && (
+              <div className={`talk ${talk ? 'open' : ''}`} style={at({ x: board.seats[0].x, y: board.seats[0].y - board.avatar / 2 })} onKeyDown={(e) => { if (e.key === 'Escape') setTalk(false); }}>
+                {talk && <div className="phrases">{PHRASES.map((p) => <button key={p} dir="auto" onClick={() => { online.send({ t: 'say', phrase: p }); setTalk(false); }}>{t.on.phrases[p]}</button>)}</div>}
+                <button className="talk-open" aria-label={t.on.say} aria-expanded={talk} onClick={() => setTalk(!talk)}><ChatIcon /></button>
+              </div>
+            )}
+
             {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * 0.25 }} label={t.left} />}
             {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}
 
@@ -197,8 +214,10 @@ export function Table({ g, t, lang, sound, onSound, onHome, onRules, onAgain, mo
         )}
       </div>
 
+      {online && !online.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
+
       {(game.phase === 'roundEnd' || game.phase === 'over') && !modalOpen && (
-        <Results key={`${game.round}${game.phase}`} wait={calls.length * TIME.call + 900} game={game} t={t} names={teamNames} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
+        <Results key={`${game.round}${game.phase}`} wait={calls.length * TIME.call + 900} game={game} t={t} names={teamNames} avatars={avatars} waiting={online?.waiting ? t.on.waitOthers : online && game.phase === 'over' && !chairs?.[0].host ? t.on.waitHost : ''} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
       )}
     </main>
   );
@@ -241,8 +260,8 @@ function Up({ to, from = 0, delay = 0 }: { to: number; from?: number; delay?: nu
   return <>{n}</>;
 }
 
-function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
-  game: GameState; wait: number; t: Dict; names: string[]; onNext: () => void; onAgain: () => void; onHome: () => void;
+function Results({ game, wait, t, names, avatars, waiting, onNext, onAgain, onHome }: {
+  game: GameState; wait: number; t: Dict; names: string[]; avatars: number[]; waiting: string; onNext: () => void; onAgain: () => void; onHome: () => void;
 }) {
   const [show, setShow] = useState(false);
   useEffect(() => { const id = setTimeout(() => setShow(true), wait); return () => clearTimeout(id); }, []);
@@ -254,7 +273,7 @@ function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
     <Sheet label={title} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
       <h2><Star className="medal" /><span>{title}</span></h2>
       <table>
-        <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={i} /></span>{n}</th>)}</tr></thead>
+        <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={avatars[i]} /></span>{n}</th>)}</tr></thead>
         <tbody>
           {summary && (
             <>
@@ -266,7 +285,7 @@ function Results({ game, wait, t, names, onNext, onAgain, onHome }: {
         </tbody>
       </table>
       <div className="actions">
-        <button className="primary" autoFocus onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>
+        {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" autoFocus onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
         <button className="secondary" onClick={onHome}>{t.home}</button>
       </div>
     </Sheet>

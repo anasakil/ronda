@@ -1,0 +1,185 @@
+import { chooseCard, type Level } from '../src/game/ai';
+import type { Rng } from '../src/game/cards';
+import { afterPlay, dealTime, gatherTime, toCalls } from '../src/game/calls';
+import { deal, newGame, nextRound, pickup, play, type Config, type GameState } from '../src/game/engine';
+import { cleanName, FACES, PHRASES, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
+import { eventsFrom, viewFrom } from '../src/online/view';
+
+export const LIMIT = { turn: 25_000, away: 5_000, bot: 750, next: 20_000, empty: 30 * 60_000, idle: 3 * 3600_000 };
+
+interface Chair { token: string | null; name: string; face: number }
+export interface RoomState {
+  code: string;
+  config: Config;
+  level: Level;
+  host: string | null;
+  chairs: Chair[];
+  game: GameState | null;
+  ready: number[];
+  /** The next thing the server does by itself. */
+  due: { at: number; what: 'deal' | 'move' | 'next' | 'close' } | null;
+}
+
+/**
+ * One table. It holds the only full copy of the match and checks every move.
+ * No network or clock inside: the caller passes the time and delivers the messages.
+ */
+export class Room {
+  private limit: number | null = null;
+  constructor(
+    public s: RoomState,
+    private send: (token: string, msg: ToClient) => void,
+    private online: (token: string) => boolean,
+    private rng: Rng = Math.random,
+  ) {}
+
+  static create(code: string, config: Config, level: Level, now: number): RoomState {
+    return {
+      code, config, level, host: null, game: null, ready: [],
+      chairs: Array.from({ length: config.seats }, () => ({ token: null, name: '', face: 0 })),
+      due: { at: now + LIMIT.empty, what: 'close' },
+    };
+  }
+
+  private at = (token: string) => this.s.chairs.findIndex((c) => c.token === token);
+  private present = (i: number) => { const { token } = this.s.chairs[i]; return token !== null && this.online(token); };
+  private anyone = () => this.s.chairs.some((_, i) => this.present(i));
+
+  private info(seat: number): TableInfo {
+    const n = this.s.chairs.length;
+    return {
+      code: this.s.code, config: this.s.config, level: this.s.level, status: this.s.game ? 'play' : 'lobby',
+      chairs: this.s.chairs.map((_, i) => {
+        const at = (seat + i) % n, c = this.s.chairs[at];
+        return { at, face: c.token ? c.face : at, name: c.name, human: c.token !== null, connected: this.present(at), host: c.token !== null && c.token === this.s.host };
+      }),
+    };
+  }
+  private each(make: (seat: number) => ToClient) {
+    this.s.chairs.forEach((c, i) => { if (c.token && this.online(c.token)) this.send(c.token, make(i)); });
+  }
+  private tellTable() { this.each((i) => ({ t: 'table', table: this.info(i) })); }
+  private sync(token: string, now: number) {
+    const seat = this.at(token);
+    const { game, due } = this.s;
+    const timed = game?.phase === 'play' && due?.what === 'move' && this.present(game.turn);
+    this.send(token, { t: 'sync', table: this.info(seat), game: game && viewFrom(game, seat), limit: timed ? Math.max(0, due!.at - now) : null });
+  }
+
+  /** Returns false when the socket should be closed. */
+  hello(token: string, rawName: string, rawFace: unknown, now: number): boolean {
+    let seat = this.at(token);
+    if (seat < 0) {
+      seat = this.s.chairs.findIndex((c) => c.token === null);
+      if (seat < 0) { this.send(token, { t: 'error', code: 'full' }); return false; }
+      this.s.chairs[seat].token = token;
+    }
+    this.s.chairs[seat].name = cleanName(rawName) || this.s.chairs[seat].name || '?';
+    this.s.chairs[seat].face = Number.isInteger(rawFace) && (rawFace as number) >= 0 && (rawFace as number) < FACES ? (rawFace as number) : seat;
+    this.s.host ??= token;
+    if (!this.s.game) this.s.due = { at: now + LIMIT.idle, what: 'close' };
+    else if (this.s.due?.what === 'close' || this.s.game.turn === seat) this.schedule(now, 600);
+    this.sync(token, now);
+    this.tellTable();
+    return true;
+  }
+
+  gone(token: string, now: number) {
+    if (this.at(token) < 0) return;
+    if (!this.anyone()) this.s.due = { at: now + LIMIT.empty, what: 'close' };
+    else if (this.s.game?.phase === 'play' && this.s.game.turn === this.at(token)) this.schedule(now, 0);
+    this.tellTable();
+  }
+
+  message(token: string, msg: ToServer, now: number) {
+    const seat = this.at(token);
+    if (seat < 0) return;
+    const { s } = this;
+    switch (msg.t) {
+      case 'sit': {
+        const to = s.chairs[msg.at];
+        if (s.game || !to || to.token !== null) return;
+        s.chairs[msg.at] = s.chairs[seat];
+        s.chairs[seat] = { token: null, name: '', face: 0 };
+        return this.tellTable();
+      }
+      case 'start': {
+        if (token !== s.host || (s.game && s.game.phase !== 'over')) return;
+        s.game = newGame(s.config, this.rng);
+        this.tellTable();
+        return this.newRound(now);
+      }
+      case 'play': {
+        if (s.game?.phase !== 'play' || s.game.turn !== seat || !s.game.hands[seat].some((c) => c.id === msg.id)) return this.sync(token, now);
+        return this.move(msg.id, now);
+      }
+      case 'ready': {
+        if (s.game?.phase !== 'roundEnd') return;
+        if (!s.ready.includes(seat)) s.ready.push(seat);
+        if (s.chairs.every((_, i) => !this.present(i) || s.ready.includes(i))) this.next(now);
+        return;
+      }
+      case 'say':
+        if (PHRASES.includes(msg.phrase)) this.each((i) => ({ t: 'say', seat: (seat - i + s.chairs.length) % s.chairs.length, phrase: msg.phrase }));
+        return;
+      case 'leave': {
+        s.chairs[seat] = { token: null, name: '', face: 0 };
+        if (s.host === token) s.host = (s.chairs.find((c) => c.token && this.online(c.token)) ?? s.chairs.find((c) => c.token))?.token ?? null;
+        if (!this.anyone()) s.due = { at: now + LIMIT.empty, what: 'close' };
+        else if (s.game?.phase === 'play' && s.game.turn === seat) this.schedule(now, 0);
+        return this.tellTable();
+      }
+    }
+  }
+
+  /** Runs what is due. Returns false when the table is finished and can be deleted. */
+  tick(now: number): boolean {
+    const { due, game } = this.s;
+    if (!due || due.at > now + 5) return true;
+    if (due.what === 'close') return false;
+    if (due.what === 'deal' && game?.phase === 'deal') this.dealNow(now);
+    if (due.what === 'move' && game?.phase === 'play') this.move(chooseCard(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng), now);
+    if (due.what === 'next' && game?.phase === 'roundEnd') this.next(now);
+    return true;
+  }
+
+  private next(now: number) {
+    this.s.game = nextRound(this.s.game!, this.rng);
+    this.newRound(now);
+  }
+  private newRound(now: number) {
+    this.s.ready = [];
+    this.schedule(now, 900);
+    this.each((i) => ({ t: 'round', game: viewFrom(this.s.game!, i) }));
+  }
+  private dealNow(now: number) {
+    const { state, events } = deal(this.s.game!);
+    this.s.game = state;
+    this.schedule(now, dealTime(state.hands.flat().length, events.length > 0));
+    this.each((i) => ({ t: 'deal', game: viewFrom(state, i), events: eventsFrom(events, i, state.config.seats), limit: this.limit }));
+  }
+  private move(id: string, now: number) {
+    const before = this.s.game!;
+    const seat = before.turn, n = before.config.seats;
+    const taken = pickup(before, before.hands[seat].find((c) => c.id === id)!).length;
+    const { state, events } = play(before, id);
+    this.s.game = state;
+    this.schedule(now, gatherTime(taken) + afterPlay(toCalls(events, before.combos).length, taken));
+    this.each((i) => ({ t: 'play', seat: (seat - i + n) % n, id, game: viewFrom(state, i), events: eventsFrom(events, i, n), limit: this.limit }));
+  }
+
+  /** Decides what happens next, once players have seen `shown` ms of animation. */
+  private schedule(now: number, shown: number) {
+    const g = this.s.game!;
+    this.limit = null;
+    if (!this.anyone()) { this.s.due = { at: now + LIMIT.empty, what: 'close' }; return; }
+    if (g.phase === 'deal') this.s.due = { at: now + shown + 450, what: 'deal' };
+    else if (g.phase === 'roundEnd') this.s.due = { at: now + shown + LIMIT.next, what: 'next' };
+    else if (g.phase === 'over') this.s.due = { at: now + LIMIT.idle, what: 'close' };
+    else {
+      const human = this.s.chairs[g.turn].token !== null, here = this.present(g.turn);
+      if (here) this.limit = LIMIT.turn;
+      this.s.due = { at: now + shown + (here ? LIMIT.turn : human ? LIMIT.away : LIMIT.bot), what: 'move' };
+    }
+  }
+}

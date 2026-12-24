@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { afterPlay, dealTime, gatherTime, TIME, toCalls } from '../game/calls';
+import { pickup, type GameState } from '../game/engine';
+import type { Level } from '../game/ai';
+import { fill, reveal } from '../online/view';
+import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
+import { playSound } from './sound';
+import { load, save, type Settings } from './storage';
+import { fresh, targetsIn, type Match, type View } from './useGame';
+
+/** A private key kept in this browser. It is what gives a player their chair back after a cut. */
+function myToken(): string {
+  let token = load<string>('token', '');
+  if (!token) save('token', (token = crypto.randomUUID()));
+  return token;
+}
+let fallback = '';
+const token = () => (fallback ||= myToken());
+
+/** Online play only shows up when the page is served by the game server. */
+export async function serverReady(): Promise<boolean> {
+  try {
+    const r = await fetch('./api/health', { signal: AbortSignal.timeout(4000) });
+    return r.ok && ((await r.json()) as { ok?: boolean }).ok === true;
+  } catch { return false; }
+}
+export async function createTable(s: Settings): Promise<string> {
+  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify({ seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
+  if (!r.ok) throw new Error(String(r.status));
+  return ((await r.json()) as { code: string }).code;
+}
+
+export type Trouble = 'missing' | 'full' | 'replaced';
+export interface Online extends Match {
+  table: TableInfo | null;
+  linked: boolean;
+  trouble: Trouble | null;
+  /** When the current player runs out of time, and how long the turn is. */
+  timer: { key: number; ms: number } | null;
+  said: Record<number, { key: number; phrase: Phrase }>;
+  waiting: boolean;
+  send: (msg: ToServer) => void;
+}
+
+const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function useOnline(code: string | null, name: string, face: number, onLeave: () => void): Online {
+  const [view, setView] = useState<View | null>(null);
+  const [table, setTable] = useState<TableInfo | null>(null);
+  const [linked, setLinked] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [timer, setTimer] = useState<Online['timer']>(null);
+  const [said, setSaid] = useState<Online['said']>({});
+  const [waiting, setWaiting] = useState(false);
+  const socket = useRef<WebSocket | null>(null);
+  const now = useRef<View | null>(null);
+  const mine = useRef<{ id: string; at: number } | null>(null);
+  const keys = useRef(0);
+
+  const show = useCallback((v: View | null) => { now.current = v; setView(v); }, []);
+  const send = useCallback((msg: ToServer) => { if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(msg)); }, []);
+
+  useEffect(() => {
+    if (!code) return;
+    let alive = true, tries = 0, retry = 0, beat = 0, run = 0;
+    let queue: ToClient[] = [], busy = false;
+    const level: Level = 'normal';
+    const patch = (p: Partial<View>) => { if (now.current) show({ ...now.current, ...p }); };
+    const clock = (ms: number | null) => setTimer(ms === null ? null : { key: ++keys.current, ms });
+
+    /** Messages are played one after the other, each with its animation. */
+    async function drain() {
+      if (busy) return;
+      busy = true;
+      const me = run;
+      const stale = () => !alive || me !== run;
+      while (queue.length && !stale()) {
+        const m = queue.shift()!;
+        // Far behind (a tab that was asleep): skip to the latest state.
+        const hurry = queue.length > 3;
+        if (m.t === 'round') {
+          setWaiting(false);
+          show(fresh(fill(m.game, null), level));
+          await nap(250);
+        } else if (m.t === 'deal') {
+          const prev = now.current?.game ?? null;
+          const game = fill(m.game, prev);
+          const count = game.hands.flat().length;
+          const bubbles = m.events.flatMap((e) => (e.type === 'announce' ? [{ seat: e.seat, kind: e.kind }] : []));
+          if (!hurry) playSound('deal', count);
+          show({ ...fresh(game, level), bubbles, motion: hurry ? 'still' : 'deal' });
+          if (!hurry) await nap(dealTime(count, bubbles.length > 0));
+          if (stale()) return;
+          clock(m.limit);
+        } else if (m.t === 'play' && now.current) {
+          clock(null);
+          const own = mine.current?.id === m.id ? mine.current : null;
+          mine.current = null;
+          const before: GameState = reveal(now.current.game, m.seat, m.id);
+          const card = before.hands[m.seat].find((c) => c.id === m.id);
+          const taken = card ? pickup(before, card) : [];
+          if (card && !hurry) {
+            if (!own) {
+              show({ ...now.current, game: before, stage: null, calls: [], bubbles: [], motion: 'still' });
+              await nap(40);
+              if (stale()) return;
+              playSound('card');
+            }
+            show({ ...now.current!, game: before, stage: { id: m.id, at: 'play' }, calls: [], bubbles: [], motion: 'none' });
+            await nap(Math.max(0, TIME.fly - (own ? performance.now() - own.at : 0)));
+            if (stale()) return;
+            if (taken.length) {
+              playSound('take');
+              patch({ stage: { id: m.id, at: 'gather' } });
+              await nap(gatherTime(taken.length) - TIME.fly);
+              if (stale()) return;
+            }
+          }
+          const calls = hurry ? [] : toCalls(m.events, before.combos);
+          if (calls.length) playSound(calls.some((c) => c.points >= 5) ? 'big' : 'call');
+          show({ ...fresh(fill(m.game, before), level), calls, motion: hurry ? 'still' : taken.length ? 'sweep' : 'none' });
+          if (m.game.phase === 'over') setTimeout(() => playSound(m.game.winner === 0 ? 'win' : 'lose'), calls.length * TIME.call + 400);
+          // Your own turn opens at once; only the other players' moves wait for the show.
+          clock(m.limit);
+          if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0)) await nap(afterPlay(calls.length, taken.length));
+        }
+      }
+      if (me === run) busy = false;
+    }
+
+    function connect() {
+      const ws = new WebSocket(new URL(`./api/tables/${code}`, location.href).href.replace(/^http/, 'ws'));
+      socket.current = ws;
+      let pong = true;
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ t: 'hello', token: token(), name, face } satisfies ToServer));
+        clearInterval(beat);
+        beat = window.setInterval(() => { if (!pong) return ws.close(); pong = false; ws.send('ping'); }, 20_000);
+      };
+      ws.onmessage = (e) => {
+        if (!alive || socket.current !== ws) return;
+        if (e.data === 'pong') { pong = true; return; }
+        const m = JSON.parse(e.data as string) as ToClient;
+        if (m.t === 'error') { alive = false; clearInterval(beat); setTrouble(m.code); setLinked(false); return ws.close(); }
+        if (m.t === 'table') return setTable(m.table);
+        if (m.t === 'say') {
+          setSaid((s) => ({ ...s, [m.seat]: { key: ++keys.current, phrase: m.phrase } }));
+          return playSound('call');
+        }
+        if (m.t === 'sync') {
+          run++; queue = []; busy = false; tries = 0; mine.current = null;
+          setLinked(true); setTable(m.table); setWaiting(false);
+          show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
+          return clock(m.limit);
+        }
+        queue.push(m);
+        void drain();
+      };
+      ws.onclose = () => {
+        clearInterval(beat);
+        if (!alive || socket.current !== ws) return;
+        setLinked(false);
+        retry = window.setTimeout(connect, Math.min(8000, 500 * 2 ** tries++));
+      };
+    }
+    connect();
+    const wake = () => { if (document.visibilityState === 'visible' && socket.current?.readyState === WebSocket.CLOSED) { clearTimeout(retry); connect(); } };
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      alive = false; run++;
+      clearInterval(beat); clearTimeout(retry);
+      document.removeEventListener('visibilitychange', wake);
+      socket.current?.close();
+      socket.current = null;
+      show(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+    };
+  }, [code]);
+
+  const playCard = useCallback((id: string) => {
+    const v = now.current;
+    if (!v || v.game.phase !== 'play' || v.game.turn !== 0 || v.stage || socket.current?.readyState !== WebSocket.OPEN) return;
+    playSound('card');
+    mine.current = { id, at: performance.now() };
+    setTimer(null);
+    show({ ...v, stage: { id, at: 'play' }, calls: [], bubbles: [], motion: 'none' });
+    send({ t: 'play', id });
+  }, []);
+  const goNextRound = useCallback(() => { setWaiting(true); send({ t: 'ready' }); }, []);
+  const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
+
+  return { view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+}

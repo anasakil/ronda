@@ -34,6 +34,12 @@ const PEOPLE = [
     <path d="M36 60c5-5 11-4 14-1 3-3 9-4 14 1-4 5-10 5-14 2-4 3-10 3-14-2z" fill={INK} />
     <path d="M30 35l5-25h30l5 25c-13 5-27 5-40 0z" fill={RED} /><path d="M50 10c10-3 20 0 24 6v18" fill="none" /><path d="M71 32h6l1 9h-8z" fill={INK} />
   </g>,
+  // Second woman: blue scarf
+  <g key="4">
+    <path d="M10 104c0-20 18-28 40-28s40 8 40 28z" fill={YELLOW} />
+    <path d="M50 10c-22 0-30 16-29 36 1 22 8 38 29 42 21-4 28-20 29-42 1-20-7-36-29-36z" fill={RED} /><Face />
+    <path d="M30 40c3-11 9-17 20-17s17 6 20 17c-8-3-14-8-18-13-4 6-12 11-22 13z" fill={INK} /><path d="M34 78c10 6 22 6 32 0M27 27c7-8 15-11 23-11" fill="none" /><path d="M44 64q6 5 12 0q-6-4-12 0z" fill={RED} />
+  </g>,
 ];
 
 export const Avatar = ({ seat }: { seat: number }) => (

@@ -1,5 +1,5 @@
 import { Face } from './CardView';
-import { ChevronIcon, RulesIcon } from './icons';
+import { ChatIcon, ChevronIcon, RulesIcon } from './icons';
 import { LANGS, type Dict } from './i18n';
 import { load, type Record_, type Settings } from './storage';
 
@@ -23,8 +23,8 @@ function Choice<T extends string | number>({ label, value, options, onChange }: 
   );
 }
 
-export function Home({ t, settings, set, canResume, onPlay, onResume, onRules }: {
-  t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; canResume: boolean;
+export function Home({ t, settings, set, canResume, online, onFriends, onPlay, onResume, onRules }: {
+  t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; canResume: boolean; online: boolean | null; onFriends: () => void;
   onPlay: () => void; onResume: () => void; onRules: () => void;
 }) {
   const record = load<Record_>('record', { won: 0, lost: 0 });
@@ -55,6 +55,7 @@ export function Home({ t, settings, set, canResume, onPlay, onResume, onRules }:
           {canResume && <button className="primary" onClick={onResume}>{t.resume}</button>}
           <button className={canResume ? 'secondary' : 'primary'} onClick={onPlay}>{canResume ? t.newGame : t.play}</button>
         </div>
+        {online !== false && <button className="secondary friends-open" disabled={online === null} onClick={onFriends}><ChatIcon />{t.on.friends}</button>}
         {record.won + record.lost > 0 && <p className="record">{t.record(record.won, record.lost)}</p>}
       </div>
     </main>

@@ -1,6 +1,6 @@
 # Ronda
 
-The Moroccan card game in the browser, against computer players: 1 against 1 or 2 against 2, to 21 or 41 points, in French, English and Darija.
+The Moroccan card game in the browser, against the computer or online with friends: 1 against 1 or 2 against 2, to 21 or 41 points, in French, English and Darija.
 
 ## Run
 
@@ -11,6 +11,22 @@ npm test         # rules and full simulated games
 npm run build    # static site in dist/, works from any folder
 ```
 
+## Online with friends
+
+The game and its server are one Cloudflare Worker, with one Durable Object per table. Both run on the Workers Free plan.
+
+```bash
+npm run online       # game + server on http://localhost:8787
+npx wrangler login   # once, opens Cloudflare in the browser
+npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
+```
+
+- The server deals, checks every move and counts the points. A player only ever receives their own cards.
+- A private key in the browser gives a player their chair back after a refresh or a lost connection.
+- 25 seconds per turn, then the computer plays that card. It also plays for empty chairs and absent players.
+- A table is deleted after 30 minutes with nobody connected.
+- "Play with friends" is hidden when the page is hosted without this server, for example as a plain static site.
+
 ## Structure
 
 | Path | Content |
@@ -20,6 +36,9 @@ npm run build    # static site in dist/, works from any folder
 | `src/ui/useGame.ts` | Match flow and timing. |
 | `src/ui/Table.tsx` | Table, swipe and tap controls. |
 | `src/ui/` | Screens, text (`i18n.ts`), sound, saved game. |
+| `src/online/` | Messages between browser and server, and what each player may see. |
+| `worker/room.ts` | One online table: chairs, turns, time limits. No network code, fully tested. |
+| `worker/index.ts` | Cloudflare Worker and Durable Object around it. |
 | `public/cards/` | The 40 cards. |
 
 ## React Native
