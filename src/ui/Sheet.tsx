@@ -1,16 +1,18 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Face } from './CardView';
-import { CloseIcon } from './icons';
+import { CloseIcon, Star } from './icons';
 import type { Dict } from './i18n';
 
-export function Sheet({ label, children, onClose, className = '' }: { label: string; children: ReactNode; onClose?: () => void; className?: string }) {
+export function Sheet({ label, children, onClose, className = '', festive = false }: { label: string; children: ReactNode; onClose?: () => void; className?: string; festive?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { ref.current?.showModal(); }, []);
+  // Focus goes to the panel itself: a ring on a button nobody touched looks like a mistake.
+  useEffect(() => { ref.current?.showModal(); ref.current?.focus(); }, []);
   return (
-    <dialog ref={ref} aria-label={label} className={`sheet ${className}`}
+    <dialog ref={ref} tabIndex={-1} aria-label={label} className={`sheet ${className}`}
       onCancel={(e) => { e.preventDefault(); onClose?.(); }}
       onClick={(e) => { if (e.target === ref.current) onClose?.(); }}>
       <div className="sheet-body">{children}</div>
+      {festive && <div className="stars" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <Star key={i} />)}</div>}
     </dialog>
   );
 }

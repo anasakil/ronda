@@ -1,0 +1,23 @@
+{
+  "name": "Ronda",
+  "short_name": "Ronda",
+  "description": "Le jeu de cartes marocain, contre l'ordinateur ou avec des amis.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f6149",
+  "theme_color": "#06291f",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

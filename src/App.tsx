@@ -4,7 +4,7 @@ import { Deck } from './ui/CardView';
 import { loadDeck, useDeck } from './ui/deck';
 import { Friends, Lobby } from './ui/Friends';
 import { DICTS } from './ui/i18n';
-import { FAN_CARDS, Home } from './ui/Home';
+import { FAN_CARDS, Home, SettingsSheet } from './ui/Home';
 import { Star } from './ui/icons';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
@@ -21,6 +21,7 @@ const setHash = (code: string) => history.replaceState(null, '', code ? `#${code
 export function App() {
   const [settings, setSettings] = useState(loadSettings);
   const [rules, setRules] = useState(false);
+  const [tuning, setTuning] = useState(false);
   // null while checking: the button keeps its place, so nothing moves under the finger.
   const [online, setOnline] = useState<boolean | null>(() => (load('online', true) ? null : false));
   const [name, setName] = useState(() => load<string>('name', ''));
@@ -58,7 +59,7 @@ export function App() {
 
   const join = (c: string) => { unlockSound(); g.leave(); setFriends(false); setInvite(''); save('table', c); setHash(c); setCode(c); };
   const play = () => { unlockSound(); g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
-  const common = { t, lang: settings.lang, sound: settings.sound, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
+  const common = { t, lang: settings.lang, sound: settings.sound, hints: settings.hints, oneTap: settings.oneTap, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   return (
     <Deck.Provider value={settings.deck}>
@@ -69,11 +70,11 @@ export function App() {
       ) : code && o.view ? (
         <Table g={o} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
       ) : code ? (
-        <Lobby t={t} lang={settings.lang} o={o} />
+        <Lobby t={t} o={o} />
       ) : g.view ? (
         <Table g={g} {...common} modalOpen={rules} onHome={g.leave} onAgain={play} />
       ) : (
-        <Home t={t} settings={settings} set={set} canResume={load<Saved | null>('match', null) !== null} online={online} onFriends={() => setFriends(true)}
+        <Home t={t} settings={settings} set={set} saved={load<Saved | null>('match', null)} onSettings={() => setTuning(true)} online={online} onFriends={() => setFriends(true)}
           onPlay={play} onResume={() => { unlockSound(); g.resume(); }} onRules={() => setRules(true)} />
       )}
       {friends && !code && (
@@ -86,6 +87,7 @@ export function App() {
           <div className="actions"><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary" onClick={o.leave}>{t.on.leave}</button></div>
         </Sheet>
       )}
+      {tuning && <SettingsSheet t={t} settings={settings} set={set} onClose={() => setTuning(false)} />}
       {rules && <Rules t={t} onClose={() => setRules(false)} />}
     </Deck.Provider>
   );

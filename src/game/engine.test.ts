@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseCard, type Level } from './ai';
 import { DECK, type Card, type Rng } from './cards';
-import { captureFor, deal, isValidOpening, newGame, nextRound, play, scoreCombos, comboOf, type GameState } from './engine';
+import { captureFor, emptyLog, deal, isValidOpening, newGame, nextRound, play, scoreCombos, comboOf, type GameState } from './engine';
 
 const c = (id: string): Card => DECK.find((d) => d.id === id)!;
 const t = (...ids: string[]) => ids.map((id, slot) => ({ card: c(id), slot }));
@@ -15,7 +15,7 @@ function setup(over: Partial<GameState> & { hands: Card[][] }): GameState {
     config: { seats: over.hands.length as 2 | 4, target: 41, lastCard: true, firstFour: true },
     phase: 'play', round: 1, dealer: over.hands.length - 1, turn: 0,
     deck: [c('clubs-01'), c('clubs-02')], table: [], piles: [[], []], scores: [0, 0],
-    lastTaker: null, chain: null, combos: [], summary: null, winner: null, ...over,
+    lastTaker: null, chain: null, combos: [], log: emptyLog(), summary: null, winner: null, ...over,
   };
 }
 
@@ -52,6 +52,7 @@ describe('scoring', () => {
     expect(s.piles[1]).toHaveLength(0);
     s = play(s, 'clubs-05').state;
     expect(s.scores).toEqual([0, 10]);
+    expect(s.log.darba).toEqual([0, 10]);
     expect(s.piles[1]).toHaveLength(5);
   });
   it('does not score a match on a card taken from the table earlier', () => {

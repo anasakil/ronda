@@ -17,6 +17,8 @@ export interface Board {
   seats: Point[];
   avatar: number;
   status: Point;
+  /** Room for the message between the avatar and the pile. */
+  statusWidth: number;
   /** Half height of a table card, for things placed next to it. */
   half: number;
 }
@@ -138,6 +140,6 @@ export function layout(s: GameState, w: number, h: number, stage: Stage | null, 
 
   return {
     cw, ch, places, center: { x: cx, y: cy }, dropLine: handY - ch * 0.42, deck, piles, pileScale, seats, avatar,
-    status: low ? { x: lowX, y: h - 30 } : { x: cx, y: stripY - 4 }, half: th / 2,
+    status: low ? { x: lowX, y: h - 30 } : { x: cx, y: stripY - 4 }, statusWidth: low ? 196 : Math.max(120, 2 * Math.min(cx - (me.x + avatar / 2 + 22), pileX - (cw * pileScale[0]) / 2 - 10 - cx)), half: th / 2,
   };
 }

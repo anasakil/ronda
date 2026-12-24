@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { DECK } from '../game/cards';
-import { teamOf, type GameState } from '../game/engine';
+import { teamOf, type GameState, type LogKey } from '../game/engine';
 import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
 import { BOTS, type Dict, type Lang } from './i18n';
 import { ChatIcon, HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon, Star } from './icons';
 import { layout } from './layout';
+import { load, save } from './storage';
 import { Mover } from './motion';
 import { Sheet } from './Sheet';
 import { Tally } from './Tally';
@@ -32,8 +33,8 @@ interface Drag { id: string; el: HTMLElement; x: number; y: number; lastX: numbe
 const at = (p: { x: number; y: number }): CSSProperties => ({ left: p.x, top: p.y });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onAgain, modalOpen }: {
-  g: Match; online?: Online; t: Dict; lang: Lang; sound: boolean; modalOpen: boolean;
+export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHome, onRules, onAgain, modalOpen }: {
+  g: Match; online?: Online; t: Dict; lang: Lang; sound: boolean; hints: boolean; oneTap: boolean; modalOpen: boolean;
   onSound: () => void; onHome: () => void; onRules: () => void; onAgain: () => void;
 }) {
   const { game, stage, calls, bubbles, motion } = g.view!;
@@ -74,7 +75,8 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
     ref.current?.animate([{ transform: 'none' }, { transform: `translate(${-f}px, ${f / 2}px)` }, { transform: `translate(${f}px, ${-f / 2}px)` }, { transform: `translate(${-f / 2}px, 0)` }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
   }, [calls]);
 
-  const play = (id: string) => { setPicked(null); g.playCard(id); };
+  const [learned, setLearned] = useState(() => load('learned', false) || !matchMedia('(pointer: coarse)').matches);
+  const play = (id: string) => { if (!learned) { setLearned(true); save('learned', true); } setPicked(null); g.playCard(id); };
   useEffect(() => {
     if (!myTurn || modalOpen) return;
     const onKey = (e: KeyboardEvent) => { const c = hand[Number(e.key) - 1]; if (c) play(c.id); };
@@ -111,7 +113,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
     if (!d) return;
     if (!d.moved) {
       if (cancelled || !myTurn) return;
-      if (e.pointerType !== 'mouse' && picked !== d.id) { setPicked(d.id); setByTouch(true); } else play(d.id);
+      if (!oneTap && e.pointerType !== 'mouse' && picked !== d.id) { setPicked(d.id); setByTouch(true); } else play(d.id);
       return;
     }
     const over = board !== null && e.clientY - ref.current!.getBoundingClientRect().top < board.dropLine;
@@ -138,7 +140,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
   const canTake = hand.some((c) => g.targets(c.id).length > 0);
   const canDarba = game.chain !== null && hand.some((c) => c.rank === game.chain!.rank);
   const status = game.phase === 'deal' ? t.dealing
-    : myTurn ? (byTouch && picked ? t.tapAgain : canDarba ? t.canDarba : canTake ? t.yourTurn : t.nothing)
+    : myTurn ? (byTouch && picked ? t.tapAgain : canDarba ? t.canDarba : !learned ? t.swipe : canTake ? t.yourTurn : t.nothing)
       : game.phase === 'play' && game.turn !== 0 ? t.turnOf(names[game.turn]) : '';
   const lastId = game.chain?.count === 1 && !stage ? game.chain.id : null;
 
@@ -164,7 +166,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
               const mine = stage?.id !== card.id && hand.some((c) => c.id === card.id);
               const up = mine && myTurn && picked === card.id && dragId !== card.id;
               const cls = ['card', p.stack && 'stack', (preview.includes(card.id) || (stage?.at === 'play' && targets.includes(card.id))) && 'lit',
-                lastId === card.id && 'last', dragId === card.id && 'drag', stage?.id === card.id && 'played', mine && 'mine'].filter(Boolean).join(' ');
+                lastId === card.id && 'last', dragId === card.id && 'drag', stage?.id === card.id && 'played', mine && 'mine', hints && mine && myTurn && !dragId && g.targets(card.id).length > 0 && 'takes'].filter(Boolean).join(' ');
               const style: CSSProperties = { width: board.cw, height: board.ch, zIndex: dragId === card.id ? 250 : up ? 140 : p.z };
               return (
                 // One element for the whole life of a card. Swapping tags here would restart it and lose its movement.
@@ -176,7 +178,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
                   onPointerLeave={(e) => { if (e.pointerType === 'mouse' && !drag.current) setPicked(null); }}
                   onFocus={(e) => { if (e.target.matches(':focus-visible')) setPicked(card.id); }}
                   onKeyDown={(e) => { if (mine && myTurn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(card.id); } }}>
-                  <Face id={card.id} /><Back />
+                  <Face id={card.id} /><Back /><span className="tip" />
                 </div>
               );
             })}
@@ -188,13 +190,14 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
                   <svg key={online.timer.key} className="clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" pathLength="100" style={{ animationDuration: `${online.timer.ms}ms` }} /></svg>
                 )}
                 {online?.said[seat] && <span key={online.said[seat].key} className="bubble said" dir="auto">{t.on.phrases[online.said[seat].phrase]}</span>}
-                <span className="name" dir="auto">{names[seat]}</span>
+                {seat > 0 && <span className="name" dir="auto">{names[seat]}</span>}
                 {game.dealer === seat && <span className="dealer" title={t.dealer}><span className="sr">{t.dealer}</span></span>}
                 {bubbles.map((b) => b.seat === seat && <span key={b.kind} className="bubble">{t[b.kind]}</span>)}
               </div>
             ))}
-            <span className={`status ${myTurn ? 'on' : ''}`} style={at(board.status)} dir="auto" role="status">{status}</span>
+            <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
             
+            {talk && <button className="talk-away" tabIndex={-1} aria-hidden="true" onClick={() => setTalk(false)} />}
             {online && (
               <div className={`talk ${talk ? 'open' : ''}`} style={at({ x: board.seats[0].x, y: board.seats[0].y - board.avatar / 2 })} onKeyDown={(e) => { if (e.key === 'Escape') setTalk(false); }}>
                 {talk && <div className="phrases">{PHRASES.map((p) => <button key={p} dir="auto" onClick={() => { online.send({ t: 'say', phrase: p }); setTalk(false); }}>{t.on.phrases[p]}</button>)}</div>}
@@ -281,22 +284,25 @@ function Results({ game, wait, t, names, avatars, waiting, onNext, onAgain, onHo
   const title = over ? (game.winner === 0 ? t.won : t.lost) : t.roundDone(game.round);
   const { summary } = game;
   return (
-    <Sheet label={title} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
+    <Sheet label={title} festive={over && game.winner === 0} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
       <h2><Star className="medal" /><span>{title}</span></h2>
       <table>
         <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={avatars[i]} /></span>{n}</th>)}</tr></thead>
         <tbody>
+          {([['darba', t.c1], ['missa', t.missa], ['ronda', t.rondaT], ['last', t.last]] as [LogKey, string][]).map(([key, text]) => {
+            const row = game.log?.[key];
+            return row && row.some((n) => n !== 0) ? <tr key={key}><th scope="row">{text}</th>{row.map((n, i) => <td key={i}>{n > 0 ? `+${n}` : n}</td>)}</tr> : null;
+          })}
           {summary && (
             <>
-              <tr><th scope="row">{t.taken}</th>{summary.cards.map((n, i) => <td key={i}><Up to={n} delay={200} /></td>)}</tr>
-              <tr><th scope="row">{t.bonus}</th>{summary.points.map((n, i) => <td key={i}>{n ? <>+<Up to={n} delay={800} /></> : 0}</td>)}</tr>
+                            <tr><th scope="row">{t.bonus}</th>{summary.points.map((n, i) => <td key={i}>{n ? <>+<Up to={n} delay={300} /></> : 0}<small>{summary.cards[i]} {t.cards}</small></td>)}</tr>
             </>
           )}
-          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={1300} /><Tally n={n} /></td>)}</tr>
+          <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={900} /><Tally n={n} /></td>)}</tr>
         </tbody>
       </table>
       <div className="actions">
-        {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" autoFocus onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
+        {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
         <button className="secondary" onClick={onHome}>{t.home}</button>
       </div>
     </Sheet>

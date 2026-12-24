@@ -38,6 +38,11 @@ export type GameEvent =
   | { type: 'missa'; seat: Seat; team: Team; points: 1 }
   | { type: 'lastCard'; reason: 'king' | 'ace' | 'nothing'; team: Team; points: 5 };
 
+/** What earned points in this round, per team. */
+export type LogKey = 'darba' | 'missa' | 'ronda' | 'last';
+export type RoundLog = Record<LogKey, [number, number]>;
+export const emptyLog = (): RoundLog => ({ darba: [0, 0], missa: [0, 0], ronda: [0, 0], last: [0, 0] });
+
 export interface RoundSummary {
   cards: [number, number];
   points: [number, number];
@@ -60,6 +65,7 @@ export interface GameState {
   /** What each seat announced on this deal. Settled when the hands are empty. */
   combos: Combo[];
   summary: RoundSummary | null;
+  log: RoundLog;
   winner: Team | null;
 }
 
@@ -107,6 +113,7 @@ function startRound(base: Pick<GameState, 'config' | 'scores' | 'round' | 'deale
     lastTaker: null,
     chain: null,
     combos: [],
+    log: emptyLog(),
     summary: null,
     winner: null,
   };
@@ -125,7 +132,13 @@ export function nextRound(s: GameState, rng: Rng = Math.random): GameState {
   );
 }
 
-function award(s: GameState, team: Team, points: number): void {
+function award(s: GameState, team: Team, points: number, why?: LogKey): void {
+  if (why) {
+    // Matches saved by an older version have no log yet.
+    s.log = { ...emptyLog(), ...s.log };
+    s.log[why] = [...s.log[why]];
+    s.log[why][team] += points;
+  }
   s.scores = [...s.scores];
   s.scores[team] = Math.max(0, s.scores[team] + points);
 }
@@ -208,7 +221,7 @@ export function play(prev: GameState, id: string): Step {
       const back = [...s.piles[0], ...s.piles[1]].filter((c) => taken.includes(c.id));
       s.piles = [s.piles[0].filter((c) => !taken.includes(c.id)), s.piles[1].filter((c) => !taken.includes(c.id))];
       s.piles[team].push(...back, card);
-      award(s, streak.team, -streak.points);
+      award(s, streak.team, -streak.points, 'darba');
     } else {
       s.table = prev.table.filter((t) => !taken.includes(t.card.id));
       s.piles[team].push(...prev.table.filter((t) => taken.includes(t.card.id)).map((t) => t.card), card);
@@ -219,7 +232,7 @@ export function play(prev: GameState, id: string): Step {
       const points = ([1, 5, 10] as const)[streak.count - 1];
       s.chain = { rank: card.rank, count: streak.count + 1, id, taken: [...taken, id], team, points };
       events.push({ type: 'caida', seat, team, points });
-      award(s, team, points);
+      award(s, team, points, 'darba');
     }
   } else {
     s.table = [...prev.table, { card, slot: freeSlot(prev.table) }];
@@ -229,14 +242,14 @@ export function play(prev: GameState, id: string): Step {
   // Clearing the table scores, except with the very last card of the pack.
   if (s.table.length === 0 && taken.length && !isFinalCard) {
     events.push({ type: 'missa', seat, team, points: 1 });
-    award(s, team, 1);
+    award(s, team, 1, 'missa');
   }
   if (isFinalCard && s.config.lastCard) {
     const reason = !taken.length ? 'nothing' : card.rank === 12 ? 'king' : card.rank === 1 ? 'ace' : null;
     if (reason) {
       const to = reason === 'king' ? team : ((1 - team) as Team);
       events.push({ type: 'lastCard', reason, team: to, points: 5 });
-      award(s, to, 5);
+      award(s, to, 5, 'last');
     }
   }
 
@@ -246,7 +259,7 @@ export function play(prev: GameState, id: string): Step {
     for (const t of [0, 1] as Team[]) {
       if (!combo[t]) continue;
       events.push({ type: 'announcePoints', team: t, points: combo[t] });
-      award(s, t, combo[t]);
+      award(s, t, combo[t], 'ronda');
     }
     s.combos = [];
     if (s.deck.length) s.phase = 'deal';

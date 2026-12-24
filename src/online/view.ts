@@ -1,5 +1,5 @@
 import { DECK, type Card } from '../game/cards';
-import type { GameEvent, GameState, Team } from '../game/engine';
+import { emptyLog, type GameEvent, type GameState, type Team } from '../game/engine';
 
 const HIDDEN: Card = { id: '?', suit: 'coins', rank: 1 };
 export const isHidden = (c: Card) => c.id === '?';
@@ -28,6 +28,7 @@ export function viewFrom(s: GameState, seat: number): GameState {
     lastTaker: s.lastTaker === null ? null : team(s.lastTaker),
     winner: s.winner === null ? null : team(s.winner),
     chain: s.chain && { ...s.chain, team: team(s.chain.team) },
+    log: Object.fromEntries(Object.entries({ ...emptyLog(), ...s.log }).map(([k, v]) => [k, swap(v, odd)])) as GameState['log'],
     summary: s.summary && { cards: swap(s.summary.cards, odd), points: swap(s.summary.points, odd) },
   };
 }
