@@ -1,0 +1,57 @@
+import { DECK } from '../game/cards';
+import { Face } from './CardView';
+import { LANGS, type Dict } from './i18n';
+import { load, type Record_, type Settings } from './storage';
+
+const FAN = ['clubs-10', 'swords-11', 'coins-01', 'cups-11', 'coins-12'].map((id) => DECK.find((c) => c.id === id)!);
+
+function Choice<T extends string | number>({ label, value, options, onChange }: {
+  label: string; value: T; options: [T, string][]; onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      <div className="segments">
+        {options.map(([v, text]) => (
+          <label key={v}>
+            <input type="radio" name={label} checked={v === value} onChange={() => onChange(v)} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Home({ t, settings, set, canResume, onPlay, onResume, onRules }: {
+  t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; canResume: boolean;
+  onPlay: () => void; onResume: () => void; onRules: () => void;
+}) {
+  const record = load<Record_>('record', { won: 0, lost: 0 });
+  return (
+    <main className="home">
+      <div className="fan" dir="ltr" aria-hidden="true">
+        {FAN.map((c, i) => <Face key={c.id} card={c} style={{ '--i': i - 2 } as React.CSSProperties} />)}
+      </div>
+      <div className="setup">
+        <h1 dir="ltr"><span>Ronda</span> <span lang="ar">روندا</span></h1>
+        <Choice label={t.players} value={settings.seats} options={[[2, t.duel], [4, t.teams]]} onChange={(seats) => set({ seats })} />
+        <Choice label={t.level} value={settings.level} options={[['easy', t.easy], ['normal', t.normal], ['hard', t.hard]]} onChange={(level) => set({ level })} />
+        <Choice label={t.target} value={settings.target} options={[[21, `21 ${t.points}`], [41, `41 ${t.points}`]]} onChange={(target) => set({ target })} />
+        <div className="actions">
+          {canResume && <button className="primary" onClick={onResume}>{t.resume}</button>}
+          <button className={canResume ? 'secondary' : 'primary'} onClick={onPlay}>{canResume ? t.newGame : t.play}</button>
+          <button className="secondary" onClick={onRules}>{t.rules}</button>
+        </div>
+        <footer>
+          <nav aria-label={t.language}>
+            {LANGS.map(([l, name]) => (
+              <button key={l} lang={l} aria-pressed={l === settings.lang} onClick={() => set({ lang: l })}>{name}</button>
+            ))}
+          </nav>
+          {record.won + record.lost > 0 && <p>{t.record(record.won, record.lost)}</p>}
+        </footer>
+      </div>
+    </main>
+  );
+}

@@ -1,0 +1,15 @@
+const icon = (d: string) => () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+export const HomeIcon = icon('M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z');
+export const RulesIcon = icon('M9.2 9a2.9 2.9 0 1 1 4.3 2.5c-1 .6-1.5 1.2-1.5 2.3M12 17.5v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');
+export const SoundIcon = icon('M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11');
+export const MuteIcon = icon('M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5');
+export const CloseIcon = icon('M6 6l12 12M18 6 6 18');
+
+/** Eight-pointed khatam star, the shape at the heart of zellige tiles. */
+export const Star = ({ className }: { className?: string }) => (
+  <svg className={className} viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M50 2 64.06 16.06H83.94V35.94L98 50 83.94 64.06V83.94H64.06L50 98 35.94 83.94H16.06V64.06L2 50 16.06 35.94V16.06H35.94Z" />
+  </svg>
+);
