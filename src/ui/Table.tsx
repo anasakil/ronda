@@ -6,6 +6,7 @@ import { Back, Face } from './CardView';
 import { BOTS, type Dict, type Lang } from './i18n';
 import { ChatIcon, HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon, Star } from './icons';
 import { layout } from './layout';
+import { Mover } from './motion';
 import { Sheet } from './Sheet';
 import { Tally } from './Tally';
 import { TIME } from '../game/calls';
@@ -27,7 +28,7 @@ function useSize() {
   return [ref, size] as const;
 }
 
-interface Drag { id: string; el: HTMLElement; x: number; y: number; lastX: number; lastY: number; at: number; vy: number; tilt: number; moved: boolean }
+interface Drag { id: string; el: HTMLElement; x: number; y: number; lastX: number; lastY: number; at: number; vy: number; tilt: number; moved: boolean; from: number[] }
 const at = (p: { x: number; y: number }): CSSProperties => ({ left: p.x, top: p.y });
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -39,8 +40,8 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
   const [ref, { w, h }] = useSize();
   const [picked, setPicked] = useState<string | null>(null);
   const [byTouch, setByTouch] = useState(false);
-  const [settling, setSettling] = useState(true);
-  useEffect(() => { const id = setTimeout(() => setSettling(false), 250); return () => clearTimeout(id); }, []);
+  const [mover] = useState(() => new Mover(calm));
+  useEffect(() => () => mover.stop(), [mover]);
   const drag = useRef<Drag | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
@@ -85,7 +86,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
   const onDown = (e: PointerEvent<HTMLElement>, id: string) => {
     if (e.button !== 0 || stage) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { id, el: e.currentTarget, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, at: e.timeStamp, vy: 0, tilt: 0, moved: false };
+    drag.current = { id, el: e.currentTarget, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, at: e.timeStamp, vy: 0, tilt: 0, moved: false, from: mover.where(id) };
   };
   const onMove = (e: PointerEvent<HTMLElement>) => {
     const d = drag.current;
@@ -100,9 +101,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
     d.vy = d.vy * 0.5 + ((e.clientY - d.lastY) / dt) * 0.5;
     d.tilt = d.tilt * 0.82 + Math.max(-16, Math.min(16, ((e.clientX - d.lastX) / dt) * 14)) * 0.18;
     [d.lastX, d.lastY, d.at] = [e.clientX, e.clientY, e.timeStamp];
-    d.el.style.setProperty('--dx', `${dx}px`);
-    d.el.style.setProperty('--dy', `${dy}px`);
-    d.el.style.setProperty('--tilt', `${d.tilt}deg`);
+    mover.drag(d.id, d.from[0] + dx, d.from[1] + dy, d.tilt, dt);
     const armed = board !== null && e.clientY - ref.current!.getBoundingClientRect().top < board.dropLine;
     setPicked(armed ? d.id : null);
   };
@@ -119,10 +118,22 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
     const flick = d.vy < -0.55 && d.y - e.clientY > 24;
     setDragId(null);
     setPicked(null);
-    // Released positions animate from where the finger left the card.
-    requestAnimationFrame(() => ['--dx', '--dy', '--tilt'].forEach((v) => d.el.style.removeProperty(v)));
+    // It keeps the speed of the finger: on to the table, or back to the hand.
+    mover.release(d.id);
     if (!cancelled && myTurn && (over || flick)) play(d.id);
   };
+
+  // Tell every card where it belongs now.
+  const size = useRef('');
+  useLayoutEffect(() => {
+    if (!board) return;
+    const resized = size.current !== `${w}x${h}`;
+    size.current = `${w}x${h}`;
+    for (const [id, p] of Object.entries(board.places)) {
+      const up = myTurn && picked === id && dragId !== id && hand.some((c) => c.id === id);
+      mover.send(id, up ? { ...p, y: p.y - 18, rot: 0, scale: p.scale * 1.04, delay: 0 } : p, { jump: resized || motion === 'still', raise: stage?.id === id && stage.at === 'play' ? 0.13 : 0 });
+    }
+  }, [board, picked, dragId, myTurn]);
 
   const canTake = hand.some((c) => g.targets(c.id).length > 0);
   const canDarba = game.chain !== null && hand.some((c) => c.rank === game.chain!.rank);
@@ -142,7 +153,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
         </div>
       </header>
 
-      <div className={`board ${motion === 'still' || settling ? 'still' : ''}`} ref={ref} dir="ltr">
+      <div className="board" ref={ref} dir="ltr">
         {board && (
           <>
             <Rosette className={`rosette ${dragId && myTurn ? 'open' : ''}`} style={at(board.center)} />
@@ -154,15 +165,10 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
               const up = mine && myTurn && picked === card.id && dragId !== card.id;
               const cls = ['card', p.stack && 'stack', (preview.includes(card.id) || (stage?.at === 'play' && targets.includes(card.id))) && 'lit',
                 lastId === card.id && 'last', dragId === card.id && 'drag', stage?.id === card.id && 'played', mine && 'mine'].filter(Boolean).join(' ');
-              const style = {
-                width: board.cw, height: board.ch, zIndex: dragId === card.id ? 250 : up ? 140 : p.z,
-                '--x': `${p.x - board.cw / 2}px`, '--y': `${p.y - board.ch / 2 - (up ? 18 : 0)}px`,
-                '--r': `${up ? 0 : p.rot}deg`, '--s': up ? p.scale * 1.04 : p.scale, '--delay': `${p.delay}ms`,
-              } as CSSProperties;
-              const inner = <span className="lift"><span className={`flip ${p.face ? 'up' : 'down'}`}><Face id={card.id} /><Back /></span></span>;
+              const style: CSSProperties = { width: board.cw, height: board.ch, zIndex: dragId === card.id ? 250 : up ? 140 : p.z };
               return (
                 // One element for the whole life of a card. Swapping tags here would restart it and lose its movement.
-                <div key={card.id} className={cls} style={style} {...(mine
+                <div key={card.id} ref={(el) => mover.attach(card.id, el)} className={cls} style={style} {...(mine
                   ? { role: 'button', tabIndex: 0, 'aria-label': `${card.rank} ${card.suit}`, 'aria-disabled': !myTurn }
                   : { 'aria-hidden': !p.face })}
                   onPointerDown={(e) => { if (mine) onDown(e, card.id); }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => onUp(e, true)}
@@ -170,7 +176,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
                   onPointerLeave={(e) => { if (e.pointerType === 'mouse' && !drag.current) setPicked(null); }}
                   onFocus={(e) => { if (e.target.matches(':focus-visible')) setPicked(card.id); }}
                   onKeyDown={(e) => { if (mine && myTurn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(card.id); } }}>
-                  {inner}
+                  <Face id={card.id} /><Back />
                 </div>
               );
             })}

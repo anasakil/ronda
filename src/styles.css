@@ -137,38 +137,18 @@ legend { padding: 0; margin-bottom: 6px; color: var(--soft); font-size: 15px; }
 .r1 { fill: #ffffff08; stroke: #ffffff2e; } .r2 { stroke: #ffc42e4d; } .r3 { fill: #06291f2b; stroke: #ffffff24; }
 .rosette.open .r1 { fill: #ffc42e14; stroke: #ffc42ea0; }
 
-/* A card moves sideways and up/down on two layers with different easings, so its path curves. */
-.card {
-  position: absolute; left: 0; top: 0; padding: 0; pointer-events: none; outline: 0;
-  transform: translate3d(calc(var(--x) + var(--dx, 0px)), 0, 0); transition: transform .42s var(--glide) var(--delay);
-}
-.lift {
-  position: absolute; inset: 0; transform-origin: 50% 50%;
-  transform: translate3d(0, calc(var(--y) + var(--dy, 0px)), 0) rotate(calc(var(--r) + var(--tilt, 0deg))) scale(var(--s));
-  transition: transform .55s var(--spring) var(--delay);
-}
-/* Turning over is a flat squeeze: the back switches off when the card is edge-on. No 3D layers, so phones stay steady. */
-.flip { position: absolute; inset: 0; }
-.flip.up { animation: turn-up .36s var(--delay) both ease-in-out; } .flip.down { animation: turn-down .36s var(--delay) both ease-in-out; }
-@keyframes turn-up { 50% { transform: scaleX(.02); } } @keyframes turn-down { 50% { transform: scaleX(.02); } }
-.flip .back { opacity: 1; transition: opacity 0s calc(var(--delay) + .18s); } .flip.up .back { opacity: 0; }
-.flip .face { transition: box-shadow .25s, opacity 0s calc(var(--delay) + .18s); }
-.stack .lift { transition-timing-function: var(--glide); transition-duration: .45s; }
+/* Position, turn and size of a card are written by motion.ts. Nothing here may animate its transform. */
+.card { position: absolute; left: 0; top: 0; padding: 0; pointer-events: none; outline: 0; transform-origin: 50% 50%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.card .face { transition: box-shadow .2s; }
+.card[data-side=back] .face:not(.back), .card[data-side=face] .back { visibility: hidden; }
 .stack .face { box-shadow: inset 0 0 0 3px var(--paper), 0 1px 1px rgb(var(--shade) / .5); }
-.card.mine { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.card.mine { pointer-events: auto; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .card.mine .face, .card.mine img { pointer-events: none; }
-.card.mine .lift { pointer-events: auto; }
 .card.mine[aria-disabled=true] { cursor: default; }
-.card.mine:focus-visible { outline: 0; } .card.mine:focus-visible .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron); }
-.card.drag { cursor: grabbing; transition: none; }
-.card.drag .lift { transition: transform 0s; }
-.card.drag .flip .face, .card.played .flip .face { box-shadow: 0 2px 4px rgb(var(--shade) / .3), 0 22px 34px rgb(var(--shade) / .5); }
-.card.drag .lift, .card.played .lift { will-change: transform; }
-.card.played .flip.up { animation: turn-up .36s var(--delay) both ease-in-out, throw .42s var(--glide); }
-@keyframes throw { 45% { scale: 1.14; } }
-.lit .flip .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron), 0 6px 18px rgb(var(--shade) / .5); }
-.last .flip .face:not(.back) { box-shadow: 0 0 0 3px #ffffffb8, 0 6px 18px rgb(var(--shade) / .5); }
-.lit.last .flip .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron), 0 6px 18px rgb(var(--shade) / .5); }
+.card.drag { cursor: grabbing; }
+.card.drag .face, .card.played .face { box-shadow: 0 2px 4px rgb(var(--shade) / .3), 0 18px 28px rgb(var(--shade) / .45); }
+.lit .face:not(.back), .card.mine:focus-visible .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron), 0 6px 18px rgb(var(--shade) / .5); }
+.last:not(.lit) .face:not(.back) { box-shadow: 0 0 0 3px #ffffffb8, 0 6px 18px rgb(var(--shade) / .5); }
 
 .seat { position: absolute; z-index: 150; width: var(--size); translate: -50% -50%; pointer-events: none; }
 .portrait { display: block; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #dcebe3; box-shadow: 0 0 0 3px var(--night), 0 6px 14px rgb(var(--shade) / .5); transition: box-shadow .3s, scale .4s var(--spring); }
@@ -268,9 +248,9 @@ figcaption { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; }
 
 @media (max-height: 520px) { .call { width: 170px; } .call.big { width: 200px; } .call.big strong { font-size: 32px; } .name { font-size: 12px; line-height: 17px; top: calc(100% - 8px); } .bubble { font-size: 16px; top: calc(100% + 6px); }  }
 @media (prefers-reduced-motion: reduce) {
-  .flip { animation: none !important; }
-  .card, .lift, .flip .face, .segments::before { transition-duration: .01ms !important; transition-delay: 0s !important; }
-  .stamp, .bubble { animation-name: hold; } .card.played .flip, .sheet, .stick, .stone, .ripple svg, .medal { position: absolute; left: 50%; top: 50%; width: 330px; translate: -50% -50%; fill: #ffffff14; } .ripple { display: none; }
+  
+    .segments::before { transition-duration: .01ms !important; transition-delay: 0s !important; }
+  .stamp, .bubble { animation-name: hold; } .sheet, .stick, .stone, .ripple svg, .medal, .loading svg { animation: none !important; } .ripple { display: none; }
 }
 @keyframes hold { 0%, 90% { opacity: 1; } 100% { opacity: 0; } }
 
@@ -285,7 +265,6 @@ figcaption { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; }
 
 
 /* ---------- Online ---------- */
-.board.still .card, .board.still .lift, .board.still .flip .face { transition: none; } .board.still .card .flip { animation: none; }
 .friends-open { display: flex; align-items: center; justify-content: center; gap: 10px; }
 button:disabled { opacity: .45; cursor: default; }
 .field { display: grid; gap: 6px; font-size: 15px; color: #4c5e56; }
@@ -360,3 +339,5 @@ button:disabled { opacity: .45; cursor: default; }
 }
 @media (max-height: 700px) and (orientation: portrait) { .home .segments span { min-height: 40px; } .home summary { min-height: 44px; } .home .actions button { min-height: 50px; } }
 @media (max-height: 519px) { .status { max-width: 196px; white-space: normal; text-align: center; font-size: 13px; line-height: 1.3; } }
+.home .actions > :only-child { grid-column: 1 / -1; }
+@media (max-width: 379px) { .decks label > span { font-size: 13px !important; padding-inline: 5px; } }

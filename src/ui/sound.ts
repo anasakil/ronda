@@ -1,41 +1,75 @@
+/**
+ * One small family of sounds: a soft tap of card on felt, and a warm wooden
+ * chime for points. Everything is short, quiet and in the same key.
+ */
 let ctx: AudioContext | null = null;
+let out: AudioNode | null = null;
+let paper: AudioBuffer | null = null;
 let enabled = true;
 export const setSound = (on: boolean) => { enabled = on; };
 
-/** Browsers only allow audio after a click: call this from the first one. */
+/** Browsers only allow audio after a touch, and phones pause it after a call or a lock. */
 export function unlockSound() {
-  try { ctx ??= new AudioContext(); void ctx.resume(); } catch { ctx = null; }
+  try {
+    if (!ctx) {
+      ctx = new AudioContext();
+      const soft = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5200, Q: 0.3 });
+      const level = new GainNode(ctx, { gain: 0.8 });
+      soft.connect(level).connect(new DynamicsCompressorNode(ctx, { threshold: -14, ratio: 6 })).connect(ctx.destination);
+      out = soft;
+      paper = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.09), ctx.sampleRate);
+      const data = paper.getChannelData(0);
+      let low = 0;
+      for (let i = 0; i < data.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.35; data[i] = low; }
+    }
+    if (ctx.state !== 'running') void ctx.resume();
+  } catch { ctx = null; }
+}
+if (typeof addEventListener === 'function') addEventListener('pointerdown', unlockSound, { passive: true });
+
+/** Volume shape: quick rise, natural fade, silent at the end so it never clicks. */
+function shape(t: number, peak: number, length: number, rise = 0.003): GainNode {
+  const g = new GainNode(ctx!, { gain: 0 });
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + rise);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + length);
+  g.gain.linearRampToValueAtTime(0, t + length + 0.01);
+  return g;
 }
 
-function noise(at: number, length: number, freq: number, gain: number) {
-  if (!ctx) return;
-  const buffer = ctx.createBuffer(1, ctx.sampleRate * length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3;
-  const src = new AudioBufferSourceNode(ctx, { buffer });
-  const filter = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: freq, Q: 0.8 });
-  src.connect(filter).connect(new GainNode(ctx, { gain })).connect(ctx.destination);
-  src.start(ctx.currentTime + at);
-}
-function pluck(at: number, freq: number, gain = 0.16) {
-  if (!ctx) return;
-  const t = ctx.currentTime + at;
-  const osc = new OscillatorNode(ctx, { type: 'triangle', frequency: freq });
-  const amp = new GainNode(ctx, { gain: 0 });
-  amp.gain.setValueAtTime(gain, t);
-  amp.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-  osc.connect(amp).connect(ctx.destination);
-  osc.start(t); osc.stop(t + 0.5);
+/** Card on felt. `weight` from 0 to 1. */
+function tap(delay: number, weight: number) {
+  const t = ctx!.currentTime + delay;
+  const pitch = 1 + (Math.random() - 0.5) * 0.08;
+  const src = new AudioBufferSourceNode(ctx!, { buffer: paper, playbackRate: pitch });
+  src.connect(new BiquadFilterNode(ctx!, { type: 'bandpass', frequency: 1500 * pitch, Q: 0.7 })).connect(shape(t, 0.5 * weight, 0.055, 0.001)).connect(out!);
+  src.start(t);
+  const body = new OscillatorNode(ctx!, { type: 'sine', frequency: 170 });
+  body.frequency.setValueAtTime(170 * pitch, t);
+  body.frequency.exponentialRampToValueAtTime(85, t + 0.07);
+  body.connect(shape(t, 0.34 * weight, 0.1, 0.002)).connect(out!);
+  body.start(t); body.stop(t + 0.13);
 }
 
+/** One wooden bar of a marimba. */
+function bar(delay: number, freq: number, peak = 0.2) {
+  const t = ctx!.currentTime + delay;
+  for (const [ratio, level, length] of [[1, 1, 0.75], [3.93, 0.18, 0.12]] as const) {
+    const o = new OscillatorNode(ctx!, { type: 'sine', frequency: freq * ratio });
+    o.connect(shape(t, peak * level, length)).connect(out!);
+    o.start(t); o.stop(t + length + 0.02);
+  }
+}
+
+const [G4, C5, E5, G5, C6] = [392, 523.25, 659.25, 783.99, 1046.5];
 export type Sound = 'card' | 'take' | 'deal' | 'call' | 'big' | 'win' | 'lose';
 export function playSound(name: Sound, count = 1) {
-  if (!enabled || !ctx) return;
-  if (name === 'card') noise(0, 0.09, 1500, 0.55);
-  if (name === 'take') { noise(0, 0.14, 900, 0.5); noise(0.07, 0.12, 1300, 0.35); }
-  if (name === 'deal') for (let i = 0; i < count; i++) noise(i * 0.08, 0.05, 2400, 0.25);
-  if (name === 'call') [440, 587].forEach((f, i) => pluck(i * 0.09, f));
-  if (name === 'big') [440, 554, 659, 880].forEach((f, i) => pluck(i * 0.09, f, 0.2));
-  if (name === 'win') [392, 494, 587, 784, 988].forEach((f, i) => pluck(i * 0.12, f, 0.2));
-  if (name === 'lose') [440, 415, 349].forEach((f, i) => pluck(i * 0.18, f));
+  if (!enabled || !ctx || !out || ctx.state !== 'running') return;
+  if (name === 'card') tap(0.21, 1); // when it lands, not when it leaves
+  if (name === 'take') tap(0.05, 0.6);
+  if (name === 'deal') for (let i = 0; i < count; i += 2) tap(0.1 + i * 0.075, 0.3);
+  if (name === 'call') { bar(0, E5); bar(0.09, G5); }
+  if (name === 'big') [C5, E5, G5].forEach((f, i) => bar(i * 0.09, f, 0.22));
+  if (name === 'win') [C5, E5, G5, C6].forEach((f, i) => bar(i * 0.13, f, 0.22));
+  if (name === 'lose') { bar(0, E5, 0.16); bar(0.2, G4, 0.16); }
 }

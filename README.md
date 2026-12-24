@@ -33,6 +33,7 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | --- | --- |
 | `src/game/` | Rules, scoring and computer players. Pure TypeScript, no React or browser code. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
+| `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |
 | `src/ui/useGame.ts` | Match flow and timing. |
 | `src/ui/Table.tsx` | Table, swipe and tap controls. |
 | `src/ui/` | Screens, text (`i18n.ts`), sound, saved game. |
@@ -43,7 +44,7 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 
 ## React Native
 
-`src/game/` and `src/ui/layout.ts` can be copied as they are. The parts to rewrite are the views, the sound (`sound.ts`), storage (`storage.ts`, use AsyncStorage) and card animation (Reanimated, fed by `layout()`).
+`src/game/` and `src/ui/layout.ts` can be copied as they are. The parts to rewrite are the views, the sound (`sound.ts`), storage (`storage.ts`, use AsyncStorage) and card animation (Reanimated springs, with the values from `motion.ts`, fed by `layout()`).
 
 ## Rules used
 
