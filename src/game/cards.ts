@@ -13,7 +13,7 @@ export const RANKS: Rank[] = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
 /** Position in the sequence. 7 is followed by 10, so ranks are compared by index. */
 export const rankIndex = (rank: Rank): number => RANKS.indexOf(rank);
 
-/** Ids match the image file names in public/cards. */
+/** Ids match the image file names in src/assets/cards. */
 export const cardId = (suit: Suit, rank: Rank): string => `${suit}-${String(rank).padStart(2, '0')}`;
 
 export const DECK: Card[] = SUITS.flatMap((suit) =>

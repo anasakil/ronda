@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cleanCode, CODE_LENGTH } from './online/protocol';
+import { Deck } from './ui/CardView';
+import { loadDeck, useDeck } from './ui/deck';
 import { Friends, Lobby } from './ui/Friends';
 import { DICTS } from './ui/i18n';
-import { Home } from './ui/Home';
+import { FAN_CARDS, Home } from './ui/Home';
+import { Star } from './ui/icons';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
 import { load, loadSettings, save, type Saved, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { useGame } from './ui/useGame';
 import { serverReady, useOnline } from './ui/useOnline';
+
+loadDeck(loadSettings().deck, FAN_CARDS);
 
 const codeInLink = () => { const c = location.hash.slice(1); return c.length === CODE_LENGTH && cleanCode(c) === c.toUpperCase() ? c.toUpperCase() : ''; };
 const setHash = (code: string) => history.replaceState(null, '', code ? `#${code}` : location.pathname + location.search);
@@ -25,7 +30,8 @@ export function App() {
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const t = DICTS[settings.lang];
-  const g = useGame(rules);
+  const ready = useDeck(settings.deck);
+  const g = useGame(rules || ready < 1);
   const close = useCallback(() => { setCode(null); setAsking(false); save('table', null); setHash(''); }, []);
   const o = useOnline(code, name, face, close);
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }));
@@ -55,8 +61,10 @@ export function App() {
   const common = { t, lang: settings.lang, sound: settings.sound, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   return (
-    <>
-      {code && o.trouble ? (
+    <Deck.Provider value={settings.deck}>
+      {(g.view || o.view) && ready < 1 ? (
+        <main className="lobby loading" role="status"><Star /><p>{t.loading}</p><progress value={ready} aria-label={t.loading} /></main>
+      ) : code && o.trouble ? (
         <main className="lobby"><p className="wait-note" role="alert">{t.on[o.trouble]}</p><button className="primary" onClick={close}>{t.home}</button></main>
       ) : code && o.view ? (
         <Table g={o} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
@@ -79,6 +87,6 @@ export function App() {
         </Sheet>
       )}
       {rules && <Rules t={t} onClose={() => setRules(false)} />}
-    </>
+    </Deck.Provider>
   );
 }

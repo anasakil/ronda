@@ -39,7 +39,7 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/online/` | Messages between browser and server, and what each player may see. |
 | `worker/room.ts` | One online table: chairs, turns, time limits. No network code, fully tested. |
 | `worker/index.ts` | Cloudflare Worker and Durable Object around it. |
-| `public/cards/` | The 40 cards. |
+| `src/assets/cards/` | Two decks of 40 cards: `maroc` and `classic`. |
 
 ## React Native
 
@@ -70,4 +70,4 @@ Only use artwork you have the right to publish.
 
 ## Card artwork
 
-See `public/cards/LICENSE.md` for where each card comes from.
+See `src/assets/cards/LICENSE.md` for where each card comes from.

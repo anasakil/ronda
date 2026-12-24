@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 const icon = (d: string) => () => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
@@ -12,9 +13,24 @@ export const SwapIcon = icon('M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8');
 export const ChatIcon = icon('M4 5h16v11H11l-5 4v-4H4z');
 export const CloseIcon = icon('M6 6l12 12M18 6 6 18');
 
+const KHATAM = 'M50 2 64.06 16.06H83.94V35.94L98 50 83.94 64.06V83.94H64.06L50 98 35.94 83.94H16.06V64.06L2 50 16.06 35.94V16.06H35.94Z';
+
+/** The medallion inlaid in the table. One drawing with its own size, so every browser places it the same. */
+export const Rosette = ({ className, style }: { className: string; style: CSSProperties }) => (
+  <svg className={className} style={style} viewBox="0 0 100 100" aria-hidden="true">
+    <path className="r1" d={KHATAM} />
+    <g transform="translate(50 50)">
+      <path className="r2" d={KHATAM} transform="rotate(22.5) scale(.8) translate(-50 -50)" />
+      <path className="r3" d={KHATAM} transform="scale(.56) translate(-50 -50)" />
+      {Array.from({ length: 8 }, (_, i) => <path key={i} className="r2" d="M0 -9 L4.2 -17 L0 -25 L-4.2 -17Z" transform={`rotate(${i * 45 + 22.5})`} />)}
+      <circle className="r2" r="5.5" />
+    </g>
+  </svg>
+);
+
 /** Eight-pointed khatam star, the shape at the heart of zellige tiles. */
 export const Star = ({ className }: { className?: string }) => (
   <svg className={className} viewBox="0 0 100 100" aria-hidden="true">
-    <path d="M50 2 64.06 16.06H83.94V35.94L98 50 83.94 64.06V83.94H64.06L50 98 35.94 83.94H16.06V64.06L2 50 16.06 35.94V16.06H35.94Z" />
+    <path d={KHATAM} />
   </svg>
 );

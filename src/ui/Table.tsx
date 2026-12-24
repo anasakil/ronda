@@ -4,7 +4,7 @@ import { teamOf, type GameState } from '../game/engine';
 import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
 import { BOTS, type Dict, type Lang } from './i18n';
-import { ChatIcon, HomeIcon, MuteIcon, RulesIcon, SoundIcon, Star } from './icons';
+import { ChatIcon, HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon, Star } from './icons';
 import { layout } from './layout';
 import { Sheet } from './Sheet';
 import { Tally } from './Tally';
@@ -39,6 +39,8 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
   const [ref, { w, h }] = useSize();
   const [picked, setPicked] = useState<string | null>(null);
   const [byTouch, setByTouch] = useState(false);
+  const [settling, setSettling] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setSettling(false), 250); return () => clearTimeout(id); }, []);
   const drag = useRef<Drag | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
 
@@ -140,10 +142,10 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
         </div>
       </header>
 
-      <div className={`board ${motion === 'still' ? 'still' : ''}`} ref={ref} dir="ltr">
+      <div className={`board ${motion === 'still' || settling ? 'still' : ''}`} ref={ref} dir="ltr">
         {board && (
           <>
-            <span className={`rosette ${dragId && myTurn ? 'open' : ''}`} style={at(board.center)}><Star /><Star /></span>
+            <Rosette className={`rosette ${dragId && myTurn ? 'open' : ''}`} style={at(board.center)} />
 
             {DECK.map((card) => {
               const p = board.places[card.id];
@@ -157,17 +159,19 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
                 '--x': `${p.x - board.cw / 2}px`, '--y': `${p.y - board.ch / 2 - (up ? 18 : 0)}px`,
                 '--r': `${up ? 0 : p.rot}deg`, '--s': up ? p.scale * 1.04 : p.scale, '--delay': `${p.delay}ms`,
               } as CSSProperties;
-              const inner = <span className="lift"><span className={`flip ${p.face ? 'up' : ''}`}><Face id={card.id} /><Back /></span></span>;
-              if (!mine) return <div key={card.id} className={cls} style={style} aria-hidden={!p.face}>{inner}</div>;
+              const inner = <span className="lift"><span className={`flip ${p.face ? 'up' : 'down'}`}><Face id={card.id} /><Back /></span></span>;
               return (
-                <button key={card.id} className={cls} style={style} aria-label={`${card.rank} ${card.suit}`} aria-disabled={!myTurn}
-                  onPointerDown={(e) => onDown(e, card.id)} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => onUp(e, true)}
-                  onPointerEnter={(e) => { if (e.pointerType === 'mouse' && !drag.current) { setPicked(card.id); setByTouch(false); } }}
+                // One element for the whole life of a card. Swapping tags here would restart it and lose its movement.
+                <div key={card.id} className={cls} style={style} {...(mine
+                  ? { role: 'button', tabIndex: 0, 'aria-label': `${card.rank} ${card.suit}`, 'aria-disabled': !myTurn }
+                  : { 'aria-hidden': !p.face })}
+                  onPointerDown={(e) => { if (mine) onDown(e, card.id); }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={(e) => onUp(e, true)}
+                  onPointerEnter={(e) => { if (mine && e.pointerType === 'mouse' && !drag.current) { setPicked(card.id); setByTouch(false); } }}
                   onPointerLeave={(e) => { if (e.pointerType === 'mouse' && !drag.current) setPicked(null); }}
                   onFocus={(e) => { if (e.target.matches(':focus-visible')) setPicked(card.id); }}
-                  onKeyDown={(e) => { if (myTurn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(card.id); } }}>
+                  onKeyDown={(e) => { if (mine && myTurn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); play(card.id); } }}>
                   {inner}
-                </button>
+                </div>
               );
             })}
 
@@ -192,7 +196,7 @@ export function Table({ g, online, t, lang, sound, onSound, onHome, onRules, onA
               </div>
             )}
 
-            {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * 0.25 }} label={t.left} />}
+            {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * board.pileScale[1] * 0.5 }} label={t.left} />}
             {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}
 
             <div className="calls" style={at(board.center)} aria-live="polite">
@@ -228,17 +232,18 @@ const Count = ({ n, p, label }: { n: number; p: { x: number; y: number }; label:
 );
 
 function Score({ game, names, target }: { game: GameState; names: string[]; target: string }) {
+  const side = (team: 0 | 1) => (
+    <div className={`side ${teamOf(game.turn) === team && game.phase === 'play' ? 'on' : ''}`}>
+      <span className="who"><span>{names[team]}</span><Tally n={game.scores[team]} /></span>
+      <strong key={game.scores[team]}>{game.scores[team]}</strong>
+    </div>
+  );
   return (
-    <dl className="score">
-      {game.scores.map((n, team) => (
-        <div key={team} className={teamOf(game.turn) === team && game.phase === 'play' ? 'on' : ''}>
-          <dt>{names[team]}</dt>
-          <dd><span key={n}>{n}</span></dd>
-          <Tally n={n} />
-        </div>
-      ))}
-      <div className="goal"><dt className="sr">{target}</dt><dd>{game.config.target}</dd></div>
-    </dl>
+    <div className="score">
+      {side(0)}
+      <span className="goal"><span className="sr">{target} </span>{game.config.target}</span>
+      {side(1)}
+    </div>
   );
 }
 

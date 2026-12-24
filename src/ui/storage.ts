@@ -1,8 +1,9 @@
 import type { GameState } from '../game/engine';
 import type { Level } from '../game/ai';
+import type { DeckName } from './deck';
 import type { Lang } from './i18n';
 
-export interface Settings { lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; lastCard: boolean; firstFour: boolean }
+export interface Settings { lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; deck: DeckName; lastCard: boolean; firstFour: boolean }
 export interface Saved { game: GameState; level: Level }
 export interface Record_ { won: number; lost: number }
 
@@ -25,5 +26,5 @@ const browserLang = (): Lang => {
   return l === 'ar' || l === 'en' ? l : 'fr';
 };
 export const loadSettings = (): Settings => ({
-  lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, lastCard: true, firstFour: true, ...load('settings', {}),
+  lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, deck: 'maroc', lastCard: true, firstFour: true, ...load('settings', {}),
 });
