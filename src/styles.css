@@ -445,19 +445,19 @@ button:disabled { opacity: .45; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .hez .stamp { animation-name: hold; } .draw.must, .called, .suits { animation: none; } }
 
 /* ---------- Kant Copy ---------- */
-.games button { min-width: 0; font-size: clamp(25px, 7.4vw, 40px); white-space: nowrap; } .games button:last-child { flex-grow: 1.5; }
-@media (max-width: 360px) { .games button { font-size: 23px; } .games { gap: 8px; } }
+.games button { min-width: 0; font-size: clamp(23px, 6.7vw, 35px); white-space: nowrap; } .games button:last-child { flex-grow: 1.5; }
+@media (max-width: 360px) { .games button { font-size: 21px; } .games { gap: 8px; } }
 .which-rules { gap: 14px; } .which-rules button { font-size: clamp(21px, 5.6vw, 30px); white-space: nowrap; }
 .always { display: grid; place-items: center; min-height: 52px; border-radius: var(--r-control); background: var(--deep); color: var(--soft); } .sheet .always { background: #16231e12; color: var(--ink); }
 .sign { display: block; width: 1em; height: 1em; }
 .card.pickable { pointer-events: auto; cursor: pointer; touch-action: manipulation; } .card.pickable:focus-visible .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron); }
-.signs, .shouts { position: absolute; z-index: 170; translate: -50% -50%; display: grid; gap: 6px; }
+.signs, .shouts { position: absolute; z-index: 104; translate: -50% -50%; display: grid; gap: 6px; }
 .signs button { display: grid; place-items: center; height: 48px; border-radius: 14px; font-size: 32px; background: #06291f66; transition: background .2s; } .signs button:hover { background: #06291fb3; } .signs button:active { scale: .92; }
 .signs .secret { background: var(--saffron); box-shadow: 0 0 0 3px #fffdf8; } .signs.now .secret { animation: call-me 1s ease-in-out infinite; }
 .shouts { gap: 10px; } .shout { display: grid; place-content: center; justify-items: center; height: 50px; border-radius: var(--r-control); font: 600 24px/1 var(--display); color: var(--ink); background: var(--saffron); box-shadow: 0 4px 0 var(--edge); transition: translate .12s, box-shadow .12s; } .shout small { font: 400 13px/1.2 'Readex Pro Variable', 'Readex Pro', sans-serif; }
 .shout.them { color: #fff; background: var(--red); box-shadow: 0 4px 0 #8f141b; } .shout:active { translate: 0 4px; box-shadow: none; }
 .signs button:disabled, .shout:disabled { opacity: .55; }
-.change { position: absolute; z-index: 100; translate: -50% -50%; cursor: pointer; border-radius: 12px; } .change span { position: absolute; left: 50%; bottom: -6px; translate: -50% 0; padding: 1px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; background: var(--paper); color: var(--ink); white-space: nowrap; } .change:disabled span { background: var(--night); color: var(--soft); }
+.change { position: absolute; z-index: 104; translate: -50% -50%; cursor: pointer; border-radius: 12px; } .change span { position: absolute; left: 50%; bottom: -6px; translate: -50% 0; padding: 1px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; background: var(--paper); color: var(--ink); white-space: nowrap; } .change:disabled span { background: var(--night); color: var(--soft); }
 .sign-bubble { position: absolute; z-index: 215; left: 50%; top: 50%; margin: -38px 0 0 -38px; font-size: 76px; border-radius: 50%; filter: drop-shadow(0 6px 12px rgb(var(--shade) / .6)); animation: make-sign 1.9s both; pointer-events: none; }
 @keyframes make-sign { 0% { opacity: 0; scale: .4; } 12% { opacity: 1; scale: 1.12; } 20%, 82% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .7; } }
 .did { position: absolute; inset: -4px; border-radius: 50%; animation: did .7s both; } @keyframes did { from { box-shadow: 0 0 0 0 #ffffffd9; } to { box-shadow: 0 0 0 14px #ffffff00; } }

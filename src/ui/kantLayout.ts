@@ -61,7 +61,7 @@ export function kantLayout(s: KantState, w: number, h: number, deal: boolean): K
   const cy = (top + bottom) / 2, gap = low ? 8 : 10;
   const th = clamp(56, Math.min(bottom - top - 8, (Math.min(low ? w - 420 : w - 32, 620) - gap * 3) / 4 / RATIO), 200), tw = th * RATIO;
   const slots = [0, 1, 2, 3].map((i) => ({ x: cx + (i - 1.5) * (tw + gap), y: cy }));
-  s.table.forEach((c, i) => { places[c.id] = { ...slots[i], rot: tilt(c.id), scale: th / ch, face: true, z: 20 + i, delay: deal ? KANT_TIME.deal * (16 + i) : i * 50 }; });
+  s.table.forEach((c, i) => { places[c.id] = { ...slots[i], rot: tilt(c.id), scale: th / ch, face: true, z: 106 + i, delay: deal ? KANT_TIME.deal * (16 + i) : i * 50 }; });
   s.bin.forEach((c, i) => { places[c.id] = { ...deck, rot: 0, scale: dh / ch, face: false, z: 5 + (i % 4), delay: 0, stack: true }; });
   s.deck.forEach((c, i) => { const k = Math.min(Math.floor(i / 6), 4); places[c.id] = { x: deck.x - k, y: deck.y - k, rot: 0, scale: dh / ch, face: false, z: 10 + i, delay: 0, stack: true }; });
   return {
