@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { cleanCode, CODE_LENGTH } from './online/protocol';
+import { cleanCode, CODE_LENGTH, FACES } from './online/protocol';
 import { Deck } from './ui/CardView';
 import { loadDeck, useDeck } from './ui/deck';
 import { Friends, Lobby } from './ui/Friends';
@@ -35,7 +35,7 @@ export function App() {
   // null while checking: the button keeps its place, so nothing moves under the finger.
   const [online, setOnline] = useState<boolean | null>(() => (load('online', true) ? null : false));
   const [name, setName] = useState(() => load<string>('name', ''));
-  const [face, setFace] = useState(() => load<number>('face', 0));
+  const [face, setFace] = useState(() => { const f = load<number>('face', -1); if (f >= 0) return f; const any = Math.floor(Math.random() * FACES); save('face', any); return any; });
   const [invite, setInvite] = useState('');
   const [friends, setFriends] = useState(false);
   const [asking, setAsking] = useState(false);
