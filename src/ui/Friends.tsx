@@ -3,13 +3,15 @@ import { cleanCode, cleanName, CODE_LENGTH, FACES } from '../online/protocol';
 import { Avatar } from './Avatar';
 import { CloseIcon, CopyIcon, HomeIcon, PlusIcon, ShareIcon, SwapIcon } from './icons';
 import type { Dict } from './i18n';
+import { isHezConfig } from '../game/hez';
+import { Choice, gameLine, PlayersChoice } from './Home';
 import { Sheet } from './Sheet';
 import type { Settings } from './storage';
 import { createTable, type Online } from './useOnline';
 
 /** Choose a name, then open a table or join one with its code. */
-export function Friends({ t, settings, name, face, onFace, invite, onName, onJoin, onClose }: {
-  t: Dict; settings: Settings; name: string; face: number; onFace: (f: number) => void; invite: string; onName: (n: string) => void; onJoin: (code: string) => void; onClose: () => void;
+export function Friends({ t, settings, set, name, face, onFace, invite, onName, onJoin, onClose }: {
+  t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; name: string; face: number; onFace: (f: number) => void; invite: string; onName: (n: string) => void; onJoin: (code: string) => void; onClose: () => void;
 }) {
   const [draft, setDraft] = useState(name);
   const [code, setCode] = useState(invite);
@@ -43,8 +45,12 @@ export function Friends({ t, settings, name, face, onFace, invite, onName, onJoi
       </div>
       {!invite && (
         <>
+          <div className="pick">
+            <Choice label={t.game} value={settings.game} options={[['ronda', t.ronda], ['hez', t.hez.name]]} onChange={(game) => set({ game })} />
+            <PlayersChoice t={t} settings={settings} set={set} />
+          </div>
           <button className="primary" disabled={busy} onClick={open}>{busy ? t.on.opening : t.on.create}</button>
-          <p className="hint">{settings.seats === 4 ? t.teams : t.duel}, {settings.target} {t.points}</p>
+          <p className="hint">{gameLine(t, settings)}</p>
           <p className="or"><span>{t.on.or}</span></p>
         </>
       )}
@@ -64,7 +70,8 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const table = o.table;
   if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
   const link = `${location.origin}${location.pathname}#${table.code}`;
-  const text = `${t.on.inviteText} ${link}`;
+  const { config } = table, hez = isHezConfig(config);
+  const text = `${hez ? t.hez.invite : t.on.inviteText} ${link}`;
   const host = table.chairs[0].host;
   const chairs = [...table.chairs].sort((a, b) => a.at - b.at);
   const people = chairs.filter((c) => c.human).length;
@@ -78,17 +85,17 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const chair = (at: number) => {
     const c = chairs[at], me = c === table.chairs[0];
     return (
-      <li key={at} className={`${c.human ? 'taken' : ''} ${me ? 'me' : ''} team${at % 2}`}>
+      <li key={at} className={`${c.human ? 'taken' : ''} ${me ? 'me' : ''} team${hez ? (me ? 0 : 1) : at % 2}`}>
         <span className="portrait">{c.human ? <Avatar seat={c.face} /> : <PlusIcon />}</span>
         <strong dir="auto">{c.human ? c.name : t.freeSeat}</strong>
         <small>{me ? t.you : c.human ? (c.connected ? (c.host ? t.on.host : t.on.here) : t.on.away) : t.orComputer}</small>
-        {!c.human && table.config.seats === 4 && <button className="sit" onClick={() => o.send({ t: 'sit', at })}><SwapIcon />{t.on.sit}</button>}
+        {!c.human && !hez && config.seats === 4 && <button className="sit" onClick={() => o.send({ t: 'sit', at })}><SwapIcon />{t.on.sit}</button>}
       </li>
     );
   };
   return (
     <main className="lobby">
-      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{t.on.table}</h1></header>
+      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{t.on.table}</h1><span className="which">{hez ? t.hez.name : t.ronda}</span></header>
       <section className="ticket">
         <p>{t.on.code}</p>
         <output dir="ltr">{table.code}</output>
@@ -97,14 +104,14 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
           <button className="secondary" onClick={share}><CopyIcon />{copied ? t.on.copied : t.on.share}</button>
         </div>
       </section>
-      {table.config.seats === 4 ? (
+      {!hez && config.seats === 4 ? (
         <div className="teams">
           {[0, 1].map((team) => <section key={team}><h2>{table.chairs[0].at % 2 === team ? t.us : t.them}</h2><ul>{[team, team + 2].map(chair)}</ul></section>)}
         </div>
-      ) : <ul className="duel">{[0, 1].map(chair)}</ul>}
+      ) : <ul className={`duel n${config.seats}`}>{chairs.map((_, i) => chair(i))}</ul>}
       <div className="go">
         {host ? <button className="primary" onClick={() => o.send({ t: 'start' })}>{t.on.start}</button> : <p className="wait-note" role="status">{t.on.waitHost}</p>}
-        <p className="hint">{people < table.config.seats ? t.on.fill : `${table.config.target} ${t.points}`}</p>
+        <p className="hint">{people < config.seats ? t.on.fill : hez ? (config.wins === 1 ? t.hez.oneRound : t.hez.rounds(config.wins)) : `${config.target} ${t.points}`}</p>
       </div>
       {!o.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
     </main>

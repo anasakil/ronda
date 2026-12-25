@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DECK } from '../src/game/cards';
 import type { ToClient } from '../src/online/protocol';
 import { fill, reveal } from '../src/online/view';
+import { allowed, fits, isHez, type HezState } from '../src/game/hez';
+import { fillHez, prepareHez } from '../src/online/hezView';
 import type { GameState } from '../src/game/engine';
 import { LIMIT, Room } from './room';
 
@@ -28,13 +30,13 @@ describe('room', () => {
       T.room.message('a', { t: 'start' }, T.now);
       const screens: Record<string, GameState | null> = {};
       for (let i = 0; i < 4000 && T.room.s.game!.phase !== 'over'; i++) {
-        const g = T.room.s.game!;
+        const g = T.room.s.game as GameState;
         const who = T.room.s.chairs[g.turn].token;
         if (g.phase === 'play' && who) T.room.message(who, { t: 'play', id: g.hands[g.turn][0].id }, T.now);
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game) continue;
+          if (!('game' in m) || !m.game || isHez(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -44,7 +46,7 @@ describe('room', () => {
           const full = fill(m.game, prev);
           const ids = [...full.deck, ...full.hands.flat(), ...full.table.map((x) => x.card), ...full.piles.flat()].map((c) => c.id);
           expect(new Set(ids).size).toBe(DECK.length);
-          expect(m.game.scores[0]).toBe(T.room.s.game!.scores[seat % 2]);
+          expect(m.game.scores[0]).toBe((T.room.s.game as GameState).scores[seat % 2]);
           screens[n] = full;
         }
       }
@@ -55,7 +57,7 @@ describe('room', () => {
     const T = table(2, 2);
     T.room.message('a', { t: 'start' }, T.now);
     T.wait(1500);
-    const g = T.room.s.game!;
+    const g = T.room.s.game as GameState;
     expect(g.phase).toBe('play');
     const [cur, other] = g.turn === 0 ? ['a', 'b'] : ['b', 'a'];
     T.room.message(other, { t: 'play', id: g.hands[1 - g.turn][0].id }, T.now);
@@ -90,5 +92,52 @@ describe('room', () => {
     expect(F.room.hello('x', 'X', 0, F.now)).toBe(false);
     F.on.clear(); F.room.gone('a', F.now);
     expect(F.wait(LIMIT.empty + 1)).toBe(false);
+  });
+});
+
+describe('hez 2 room', () => {
+  it('plays whole matches online without leaking a card, and every screen stays consistent', () => {
+    for (const [seats, humans] of [[2, 2], [3, 2], [4, 3]] as const) {
+      let now = 1000;
+      const on = new Set<string>(), inbox: Record<string, ToClient[]> = {};
+      const room = new Room(Room.create('HEZZZ', { game: 'hez', seats, hand: 5, wins: 3, joker: false }, 'hard', now), (t, m) => (inbox[t] ??= []).push(structuredClone(m)), (t) => on.has(t));
+      const names = ['a', 'b', 'c'].slice(0, humans);
+      for (const n of names) { on.add(n); room.hello(n, n, 0, now); }
+      room.message('a', { t: 'start' }, now);
+      const screens: Record<string, HezState> = {};
+      const game = () => room.s.game as HezState;
+      for (let i = 0; i < 6000 && game().phase !== 'over'; i++) {
+        const g = game(), who = room.s.chairs[g.turn].token;
+        if (g.phase === 'play' && who) {
+          const other = names.find((n) => n !== who)!;
+          room.message(other, { t: 'draw' }, now); // not their turn
+          const bad = g.hands[g.turn].find((c) => !fits(g, c));
+          if (bad) room.message(who, { t: 'play', id: bad.id, suit: 'cups' }, now); // does not fit
+          expect(room.s.game).toBe(g);
+          const c = g.hands[g.turn].find((x) => fits(g, x));
+          if (c?.rank === 7 && g.hands[g.turn].length > 1) expect(allowed(g, { t: 'play', id: c.id })).toBe(false); // must name a suit
+          room.message(who, c ? { t: 'play', id: c.id, suit: 'cups' } : { t: 'draw' }, now);
+        } else if (g.phase === 'roundEnd') names.forEach((n) => room.message(n, { t: 'ready' }, now));
+        else { now = room.s.due!.at; room.tick(now); }
+        for (const n of names) for (const m of inbox[n].splice(0)) {
+          if (!('game' in m) || !m.game || m.t === 'sync') continue;
+          const v = m.game as HezState;
+          expect([...v.deck, ...v.hands.slice(1).flat()].every((c) => c.id === '?')).toBe(true);
+          let prev: HezState | null = screens[n] ?? null;
+          if (m.t === 'hez' && m.move && prev) prev = prepareHez(prev, v, m.seat, m.move);
+          const full = fillHez(v, m.t === 'round' ? null : prev);
+          const ids = [...full.deck, ...full.hands.flat(), ...full.pile].map((c) => c.id);
+          expect([ids.length, new Set(ids).size, ids.includes('?')]).toEqual([40, 40, false]);
+          // A drawn card comes from the top of the pack, unless the pile was just shuffled.
+          if (m.t === 'hez' && m.move?.t === 'draw' && prev && prev.pile.length === full.pile.length) {
+            const had = new Set(prev.hands[m.seat].map((c) => c.id)), drawn = full.hands[m.seat].filter((c) => !had.has(c.id)).map((c) => c.id);
+            expect([...drawn].sort()).toEqual(prev.deck.slice(prev.deck.length - drawn.length).map((c) => c.id).sort());
+          }
+          screens[n] = full;
+        }
+      }
+      expect(game().phase).toBe('over');
+      expect(Math.max(...game().wins)).toBe(3);
+    }
   });
 });

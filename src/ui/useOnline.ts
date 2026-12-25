@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterPlay, dealTime, gatherTime, TIME, toCalls } from '../game/calls';
 import { pickup, type GameState } from '../game/engine';
 import type { Level } from '../game/ai';
+import { hezShown, isHez, moveHez, type HezMove, allowed, hezDealTime, type HezState } from '../game/hez';
+import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
 import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
 import { playSound } from './sound';
-import { load, save, type Settings } from './storage';
+import { drawnIn, freshHez, hezSound, type HezMatch, type HezView } from './useHez';
+import { hezConfig, load, save, type Settings } from './storage';
 import { fresh, targetsIn, type Match, type View } from './useGame';
 
 /** A private key kept in this browser. It is what gives a player their chair back after a cut. */
@@ -25,13 +28,14 @@ export async function serverReady(): Promise<boolean> {
   } catch { return false; }
 }
 export async function createTable(s: Settings): Promise<string> {
-  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify({ seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
+  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify(s.game === 'hez' ? { ...hezConfig(s), level: s.level } : { seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()) as { code: string }).code;
 }
 
 export type Trouble = 'missing' | 'full' | 'replaced';
 export interface Online extends Match {
+  hez: HezMatch;
   table: TableInfo | null;
   linked: boolean;
   trouble: Trouble | null;
@@ -52,6 +56,9 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const [timer, setTimer] = useState<Online['timer']>(null);
   const [said, setSaid] = useState<Online['said']>({});
   const [waiting, setWaiting] = useState(false);
+  const [hezView, setHez] = useState<HezView | null>(null);
+  const nowHez = useRef<HezView | null>(null);
+  const showHez = useCallback((v: HezView | null) => { nowHez.current = v; setHez(v); }, []);
   const socket = useRef<WebSocket | null>(null);
   const now = useRef<View | null>(null);
   const mine = useRef<{ id: string; at: number } | null>(null);
@@ -80,8 +87,35 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         const hurry = queue.length > 3;
         if (m.t === 'round') {
           setWaiting(false);
-          show(fresh(fill(m.game, null), level));
+          if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
+          else show(fresh(fill(m.game, null), level));
           await nap(250);
+        } else if (m.t === 'hez') {
+          clock(null);
+          const before = nowHez.current?.game ?? null;
+          if (!m.move) {
+            const game = fillHez(m.game, before);
+            if (!hurry) playSound('deal', game.hands.flat().length);
+            showHez(freshHez(game, level, { motion: hurry ? 'still' : 'deal' }));
+            if (!hurry) await nap(hezDealTime(game) - 300);
+          } else if (before) {
+            const own = m.move.t === 'play' && mine.current?.id === m.move.id;
+            mine.current = null;
+            // Our own card is already on the pile: only put the server's copy underneath.
+            if (own) showHez({ ...nowHez.current!, game: fillHez(m.game, before) });
+            else {
+              const ready = prepareHez(before, m.game, m.seat, m.move);
+              if (!hurry) { showHez(freshHez(ready, level, { motion: 'still' })); await nap(40); if (stale()) return; hezSound(m.move, m.events, m.game); }
+              const game = fillHez(m.game, ready);
+              showHez(freshHez(game, level, { events: hurry ? [] : m.events, motion: hurry ? 'still' : 'none', drawn: m.move.t === 'draw' ? drawnIn(ready, game, m.seat) : [] }));
+            }
+            if (m.game.phase === 'over') setTimeout(() => playSound(m.game.winner === 0 ? 'win' : 'lose'), 600);
+            clock(m.limit);
+            if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0)) await nap(hezShown(m.events));
+            continue;
+          }
+          if (stale()) return;
+          clock(m.limit);
         } else if (m.t === 'deal') {
           const prev = now.current?.game ?? null;
           const game = fill(m.game, prev);
@@ -150,7 +184,8 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         if (m.t === 'sync') {
           run++; queue = []; busy = false; tries = 0; mine.current = null;
           setLinked(true); setTable(m.table); setWaiting(false);
-          show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
+          if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
+          else show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
           return clock(m.limit);
         }
         queue.push(m);
@@ -172,7 +207,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       document.removeEventListener('visibilitychange', wake);
       socket.current?.close();
       socket.current = null;
-      show(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+      show(null); showHez(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
     };
   }, [code]);
 
@@ -185,8 +220,22 @@ export function useOnline(code: string | null, name: string, face: number, onLea
     show({ ...v, stage: { id, at: 'play' }, calls: [], bubbles: [], motion: 'none' });
     send({ t: 'play', id });
   }, []);
+  const moveHezNow = useCallback((m: HezMove) => {
+    const v = nowHez.current;
+    if (!v || v.game.turn !== 0 || mine.current || !allowed(v.game, m) || socket.current?.readyState !== WebSocket.OPEN) return;
+    setTimer(null);
+    mine.current = { id: m.t === 'play' ? m.id : 'draw', at: performance.now() };
+    if (m.t === 'play') {
+      // Shown at once. Nothing hidden is needed to know what our own card does.
+      const { state, events } = moveHez(v.game, m);
+      hezSound(m, events, state);
+      showHez(freshHez(state as HezState, v.level, { events }));
+    }
+    send(m);
+  }, []);
   const goNextRound = useCallback(() => { setWaiting(true); send({ t: 'ready' }); }, []);
   const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
 
-  return { view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+  const hez: HezMatch = { view: hezView, move: moveHezNow, goNextRound, leave };
+  return { hez, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
 }

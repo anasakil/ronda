@@ -2,6 +2,8 @@ import { chooseCard, type Level } from '../src/game/ai';
 import type { Rng } from '../src/game/cards';
 import { afterPlay, dealTime, gatherTime, toCalls } from '../src/game/calls';
 import { deal, newGame, nextRound, pickup, play, type Config, type GameState } from '../src/game/engine';
+import { allowed, chooseHez, dealHez, hezDealTime, hezShown, isHez, isHezConfig, moveHez, newHez, nextHezRound, type HezConfig, type HezEvent, type HezMove, type HezState } from '../src/game/hez';
+import { hezEventsFrom, hezFrom } from '../src/online/hezView';
 import { cleanName, FACES, PHRASES, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
 import { eventsFrom, viewFrom } from '../src/online/view';
 
@@ -10,11 +12,11 @@ export const LIMIT = { turn: 25_000, away: 5_000, bot: 750, next: 20_000, empty:
 interface Chair { token: string | null; name: string; face: number }
 export interface RoomState {
   code: string;
-  config: Config;
+  config: Config | HezConfig;
   level: Level;
   host: string | null;
   chairs: Chair[];
-  game: GameState | null;
+  game: GameState | HezState | null;
   ready: number[];
   /** The next thing the server does by itself. */
   due: { at: number; what: 'deal' | 'move' | 'next' | 'close' } | null;
@@ -33,7 +35,7 @@ export class Room {
     private rng: Rng = Math.random,
   ) {}
 
-  static create(code: string, config: Config, level: Level, now: number): RoomState {
+  static create(code: string, config: Config | HezConfig, level: Level, now: number): RoomState {
     return {
       code, config, level, host: null, game: null, ready: [],
       chairs: Array.from({ length: config.seats }, () => ({ token: null, name: '', face: 0 })),
@@ -43,6 +45,7 @@ export class Room {
 
   private at = (token: string) => this.s.chairs.findIndex((c) => c.token === token);
   private present = (i: number) => { const { token } = this.s.chairs[i]; return token !== null && this.online(token); };
+  private look = (seat: number) => { const g = this.s.game!; return isHez(g) ? hezFrom(g, seat) : viewFrom(g, seat); };
   private anyone = () => this.s.chairs.some((_, i) => this.present(i));
 
   private info(seat: number): TableInfo {
@@ -63,7 +66,7 @@ export class Room {
     const seat = this.at(token);
     const { game, due } = this.s;
     const timed = game?.phase === 'play' && due?.what === 'move' && this.present(game.turn);
-    this.send(token, { t: 'sync', table: this.info(seat), game: game && viewFrom(game, seat), limit: timed ? Math.max(0, due!.at - now) : null });
+    this.send(token, { t: 'sync', table: this.info(seat), game: game && this.look(seat), limit: timed ? Math.max(0, due!.at - now) : null });
   }
 
   /** Returns false when the socket should be closed. */
@@ -105,11 +108,18 @@ export class Room {
       }
       case 'start': {
         if (token !== s.host || (s.game && s.game.phase !== 'over')) return;
-        s.game = newGame(s.config, this.rng);
+        s.game = isHezConfig(s.config) ? newHez(s.config, this.rng) : newGame(s.config, this.rng);
         this.tellTable();
         return this.newRound(now);
       }
+      case 'draw':
       case 'play': {
+        if (isHez(s.game)) {
+          const m: HezMove = msg.t === 'draw' ? { t: 'draw' } : { t: 'play', id: msg.id, suit: msg.suit };
+          if (s.game.turn !== seat || !allowed(s.game, m)) return this.sync(token, now);
+          return this.moveHez(m, now);
+        }
+        if (msg.t === 'draw') return;
         if (s.game?.phase !== 'play' || s.game.turn !== seat || !s.game.hands[seat].some((c) => c.id === msg.id)) return this.sync(token, now);
         return this.move(msg.id, now);
       }
@@ -137,6 +147,12 @@ export class Room {
     const { due, game } = this.s;
     if (!due || due.at > now + 5) return true;
     if (due.what === 'close') return false;
+    if (isHez(game)) {
+      if (due.what === 'deal' && game.phase === 'deal') this.showHez(dealHez(game), 0, null, [], now);
+      if (due.what === 'move' && game.phase === 'play') this.moveHez(chooseHez(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng), now);
+      if (due.what === 'next' && game.phase === 'roundEnd') this.next(now);
+      return true;
+    }
     if (due.what === 'deal' && game?.phase === 'deal') this.dealNow(now);
     if (due.what === 'move' && game?.phase === 'play') this.move(chooseCard(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng), now);
     if (due.what === 'next' && game?.phase === 'roundEnd') this.next(now);
@@ -144,22 +160,34 @@ export class Room {
   }
 
   private next(now: number) {
-    this.s.game = nextRound(this.s.game!, this.rng);
+    const g = this.s.game!;
+    this.s.game = isHez(g) ? nextHezRound(g, this.rng) : nextRound(g, this.rng);
     this.newRound(now);
   }
   private newRound(now: number) {
     this.s.ready = [];
     this.schedule(now, 900);
-    this.each((i) => ({ t: 'round', game: viewFrom(this.s.game!, i) }));
+    this.each((i) => ({ t: 'round', game: this.look(i) }));
   }
   private dealNow(now: number) {
-    const { state, events } = deal(this.s.game!);
+    const { state, events } = deal(this.s.game as GameState);
     this.s.game = state;
     this.schedule(now, dealTime(state.hands.flat().length, events.length > 0));
     this.each((i) => ({ t: 'deal', game: viewFrom(state, i), events: eventsFrom(events, i, state.config.seats), limit: this.limit }));
   }
+  private moveHez(m: HezMove, now: number) {
+    const before = this.s.game as HezState;
+    const { state, events } = moveHez(before, m, this.rng);
+    this.showHez(state, before.turn, m, events, now);
+  }
+  private showHez(state: HezState, seat: number, move: HezMove | null, events: HezEvent[], now: number) {
+    const n = state.config.seats;
+    this.s.game = state;
+    this.schedule(now, move ? hezShown(events) : hezDealTime(state));
+    this.each((i) => ({ t: 'hez', seat: (seat - i + n) % n, move, game: hezFrom(state, i), events: hezEventsFrom(events, i, n), limit: this.limit }));
+  }
   private move(id: string, now: number) {
-    const before = this.s.game!;
+    const before = this.s.game as GameState;
     const seat = before.turn, n = before.config.seats;
     const taken = pickup(before, before.hands[seat].find((c) => c.id === id)!).length;
     const { state, events } = play(before, id);

@@ -404,3 +404,42 @@ button:disabled { opacity: .45; cursor: default; }
 @media (max-height: 560px) and (orientation: landscape) { .home .actions > button { font-size: 15px; padding-inline: 10px; min-height: 52px; } .home .actions svg { display: none; } }
 @media (max-width: 1024px) and (orientation: portrait) { .setup { width: 100%; max-width: 480px; margin-inline: auto; } }
 @media (max-height: 600px) and (orientation: portrait) { .home .record { display: none; } }
+
+/* ---------- Two games ---------- */
+.games { display: flex; gap: 12px; }
+.games button { flex: 1; padding: 6px 4px 12px; font: 600 clamp(34px, 6.2vh, 58px)/1 var(--display); color: #ffffff73; box-shadow: inset 0 -3px #ffffff26; transition: color .25s, box-shadow .25s; }
+.games button span { display: block; margin-top: 4px; font-size: .46em; font-weight: 500; }
+.games button:hover { color: #ffffffb8; } .games [aria-checked=true], .games [aria-checked=true]:hover { color: #fff; box-shadow: inset 0 -4px var(--saffron); }
+@media (max-height: 560px) and (orientation: landscape) { .games button { font-size: 26px; padding-bottom: 6px; } .games button span { display: inline; margin-inline-start: 8px; } }
+.resume b span { display: inline; } .resume { min-width: 0; }
+.sheet .segments { background: #16231e12; } .sheet .segments::before { background: var(--cobalt); } .sheet .segments input:checked + span { color: #fff; }
+.friends .pick { display: grid; gap: 8px; } .friends .pick fieldset { display: block; } .friends .pick legend { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.which-rules { display: flex; gap: 18px; } .which-rules button { min-height: 44px; font: 600 30px/1 var(--display); color: #5d6e67; } .which-rules [aria-checked=true] { color: var(--ink); box-shadow: inset 0 -4px var(--saffron); }
+.which { margin-inline-start: auto; padding: 4px 14px; border-radius: 16px; font-weight: 600; background: var(--saffron); color: var(--ink); }
+.duel.n3 { grid-template-columns: repeat(3, 1fr); } .duel.n4 { grid-template-columns: repeat(2, 1fr); }
+
+.suit { display: block; width: 1em; height: 1em; }
+.title { display: grid; justify-items: center; line-height: 1.2; } .title strong { font: 600 24px/1 var(--display); } .title span { font-size: 14px; color: var(--soft); }
+.dim .face:not(.back) img { filter: brightness(.62) saturate(.7); } .face img { transition: filter .25s; }
+.new .face:not(.back) { box-shadow: 0 0 0 3px #ffffffc7, 0 6px 18px rgb(var(--shade) / .5); }
+.draw { position: absolute; z-index: 100; translate: -50% -50%; border-radius: 14px; cursor: pointer; } .draw:disabled { cursor: default; }
+.draw > span:first-child { position: absolute; left: 50%; bottom: -8px; translate: -50% 0; min-width: 44px; padding: 3px 14px; border-radius: 16px; font-size: 15px; font-weight: 600; white-space: nowrap; background: var(--night); color: var(--soft); transition: background .25s, color .25s; }
+.draw:not(:disabled) > span:first-child { color: #fff; }
+.draw.must { box-shadow: 0 0 0 4px var(--saffron); animation: call-me 1.3s ease-in-out infinite; } .draw.must > span:first-child { background: var(--saffron); color: var(--ink); }
+@keyframes call-me { 50% { box-shadow: 0 0 0 9px #ffc42e4d; } }
+.called { position: absolute; z-index: 105; translate: -50% -50%; display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; font-size: 36px; background: var(--paper); box-shadow: 0 0 0 4px var(--saffron), 0 8px 18px rgb(var(--shade) / .5); animation: arrive .4s var(--spring); }
+@keyframes arrive { from { scale: .3; opacity: 0; } }
+.wins { display: flex; gap: 2px; } .wins svg { width: 13px; height: 13px; fill: #ffffff3d; } .wins svg.won { fill: var(--saffron); }
+.seat .wins { position: absolute; left: 50%; bottom: calc(100% - 3px); translate: -50% 0; padding: 2px 5px; border-radius: 8px; background: var(--night); } .seat .wins svg { width: 10px; height: 10px; }
+.my-wins { position: absolute; z-index: 150; translate: -50% -50%; padding: 6px 8px; border-radius: 14px; background: var(--night); pointer-events: none; }
+.bubble.quick { animation: pop 1.5s .15s both; z-index: 215; } .seat.me .bubble.quick { bottom: calc(100% + 4px); }
+.hez .stamp { animation: stamp-in 1.15s both; } .call-text .suit { font-size: 60px; margin-bottom: 4px; }
+@keyframes stamp-in { 0% { opacity: 0; transform: scale(1.8) rotate(-22deg); } 18% { opacity: 1; transform: scale(.94) rotate(2deg); } 28%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.85); } }
+.suits { position: absolute; z-index: 240; translate: -50% -50%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; border-radius: var(--r-panel); background: var(--paper); box-shadow: 0 18px 44px rgb(var(--shade) / .6); animation: arrive .3s var(--glide); }
+.suits button { display: grid; justify-items: center; gap: 4px; min-width: 116px; padding: 12px 10px 8px; border-radius: var(--r-control); font-size: 46px; color: var(--ink); background: #16231e0f; } .suits button span { font-size: 16px; font-weight: 600; }
+.suits button:hover, .suits button:focus-visible { background: #16231e22; } .suits button:active { translate: 0 2px; } .suits :focus-visible { outline: 3px solid var(--cobalt); outline-offset: -3px; }
+@media (max-height: 520px) { .suits { grid-template-columns: repeat(4, 1fr); } .suits button { min-width: 84px; font-size: 38px; } .called { width: 44px; height: 44px; font-size: 28px; } }
+.ranks { list-style: none; margin: 14px 0 18px; padding: 0; } .ranks li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid #16231e1f; } .ranks li:first-child { border-top: 0; }
+.ranks .portrait { flex: none; width: 48px; margin: 0; } .ranks li > span:nth-child(2) { flex: 1; display: grid; min-width: 0; } .ranks strong { font-size: 18px; } .ranks small { font-size: 14px; color: #4c5e56; }
+.ranks .first .portrait { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--saffron); } .ranks .wins svg { width: 20px; height: 20px; fill: #16231e26; } .ranks .wins svg.won { fill: #eba800; }
+@media (prefers-reduced-motion: reduce) { .hez .stamp { animation-name: hold; } .draw.must, .called, .suits { animation: none; } }

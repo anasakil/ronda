@@ -1,6 +1,9 @@
 # Ronda
 
-The Moroccan card game in the browser, against the computer or online with friends: 1 against 1 or 2 against 2, to 21 or 41 points, in French, English and Darija.
+Two Moroccan card games in the browser, against the computer or online with friends, in French, English and Darija:
+
+- **Ronda**: 1 against 1 or 2 against 2, to 21 or 41 points.
+- **Hez 2** (hez jouj): 2 to 4 players, each for themselves, first to 1, 3 or 5 rounds.
 
 ## Run
 
@@ -32,6 +35,8 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | Path | Content |
 | --- | --- |
 | `src/game/` | Rules, scoring and computer players. Pure TypeScript, no React or browser code. |
+| `src/game/hez.ts` | Hez 2: rules and computer player. |
+| `src/ui/HezTable.tsx`, `useHez.ts`, `hezLayout.ts` | Hez 2 on screen. `parts.tsx` holds what both games share. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
 | `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |
 | `src/ui/useGame.ts` | Match flow and timing. |
@@ -46,7 +51,17 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 
 `src/game/` and `src/ui/layout.ts` can be copied as they are. The parts to rewrite are the views, the sound (`sound.ts`), storage (`storage.ts`, use AsyncStorage) and card animation (Reanimated springs, with the values from `motion.ts`, fed by `layout()`).
 
-## Rules used
+## Hez 2 rules used
+
+Families and apps differ. These are the most common choices, compared across published rules (toutigame.com, astoraholding.com, atlasforge-studios.com and several app listings):
+
+- 5 cards each (4 or 7 as an option), one card turned up, which has no effect.
+- Follow the suit or the number, or draw one card and pass. Drawing is always allowed.
+- **2:** the next player takes 2 and loses the turn, or answers with a 2: 4, 6, 8.
+- **1:** the next player is skipped. **7:** choose the suit; it goes on its own suit or on a 7 (on any card as an option).
+- The first empty hand wins the round, whatever the last card. When the pack is empty, the pile is shuffled except its top card.
+
+## Ronda rules used
 
 Checked against pagat.com, rasderb.com, rondaclub.app and aujourdhui.ma. Cafés differ, so these are the choices made here:
 

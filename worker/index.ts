@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Level } from '../src/game/ai';
 import type { Config } from '../src/game/engine';
+import { cleanHezConfig, type HezConfig } from '../src/game/hez';
 import { cleanCode, CODE_LENGTH, CODE_LETTERS, type ToClient, type ToServer } from '../src/online/protocol';
 import { Room, type RoomState } from './room';
 
@@ -20,7 +21,7 @@ export default {
     if (url.pathname === '/api/tables' && req.method === 'POST') {
       const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
       if (!body) return new Response('Bad request', { status: 400 });
-      const config: Config = { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
+      const config: Config | HezConfig = body.game === 'hez' ? cleanHezConfig(body) : { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
       const level: Level = body.level === 'easy' || body.level === 'hard' ? body.level : 'normal';
       for (let i = 0; i < 5; i++) {
         const code = newCode();
@@ -62,7 +63,7 @@ export class Table extends DurableObject<Env> {
     if (this.room.s.due) await this.ctx.storage.setAlarm(this.room.s.due.at);
   }
 
-  async open(code: string, config: Config, level: Level): Promise<boolean> {
+  async open(code: string, config: Config | HezConfig, level: Level): Promise<boolean> {
     if (this.room) return false;
     this.room = this.wrap(Room.create(code, config, level, Date.now()));
     await this.save();

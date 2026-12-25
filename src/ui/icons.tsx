@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { Suit } from '../game/cards';
 const icon = (d: string) => () => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
@@ -14,6 +15,17 @@ export const CopyIcon = icon('M9 9h11v11H9zM5 15H4V4h11v1');
 export const SwapIcon = icon('M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8');
 export const ChatIcon = icon('M4 5h16v11H11l-5 4v-4H4z');
 export const CloseIcon = icon('M6 6l12 12M18 6 6 18');
+
+/** The four suits, drawn simply so they read at any size. */
+const SUIT_ART: Record<Suit, React.ReactNode> = {
+  coins: <><circle cx="24" cy="24" r="19" fill="#ffd21f" /><circle cx="24" cy="24" r="12.5" fill="none" /><circle cx="24" cy="24" r="4.5" fill="#d8232a" /></>,
+  cups: <><path fill="#d8232a" d="M9 7h30c0 13-5 20-12 22v6l8 3v4H13v-4l8-3v-6C14 27 9 20 9 7z" /><path fill="none" d="M10 14h28" /></>,
+  swords: <><path fill="#0a7cc4" d="M24 3l5 7v21H19V10z" /><path fill="#ffd21f" d="M11 31h26v5H11zM21 36h6v7h-6z" /></>,
+  clubs: <><path fill="#1e8a4c" d="M31 4c8 0 11 7 8 13L23 40c-2 4-7 5-10 3s-3-7 0-10L25 9c1-3 3-5 6-5z" /><path fill="none" d="M20 20l-5-3M31 24l5 3" /></>,
+};
+export const SuitIcon = ({ suit }: { suit: Suit }) => (
+  <svg className="suit" viewBox="0 0 48 48" stroke="#16231e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUIT_ART[suit]}</svg>
+);
 
 const KHATAM = 'M50 2 64.06 16.06H83.94V35.94L98 50 83.94 64.06V83.94H64.06L50 98 35.94 83.94H16.06V64.06L2 50 16.06 35.94V16.06H35.94Z';
 
