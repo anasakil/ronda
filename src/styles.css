@@ -502,6 +502,6 @@ button:disabled { opacity: .45; cursor: default; }
 .settings-page h2 { font: 600 24px/1 var(--display); }
 .settings-page legend { font-size: 15px; } .settings-page :focus-visible { outline-color: var(--cobalt); } .settings-page > header :focus-visible { outline-color: var(--saffron); }
 @media (min-width: 800px) { .settings-page .settings { grid-template-columns: 1fr 1fr; padding-top: 24px; gap: 18px; } .settings-page section:first-child { grid-row: span 2; } }
-.settings-page section:first-child > fieldset:first-of-type legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.settings-page section:first-child > fieldset:first-of-type legend { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 800px) { .settings-page section:first-child { align-self: start; } }
 @media (max-width: 360px) { .settings-page h1 { font-size: 21px; } .settings-page > header { padding: 0 4px; } .settings-page section { padding-inline: 12px; } .settings-page .segments { font-size: 14px; } }
