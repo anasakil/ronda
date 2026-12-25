@@ -53,8 +53,8 @@ export function kantLayout(s: KantState, w: number, h: number, deal: boolean): K
   const calls = low ? { x: left + span - 100, y: h - 62, w: 176, cols: 1 } : { x: cx, y: handTop - 28, w: wide, cols: 2 };
   const signs = low ? { x: left + 98, y: h - 56, w: 168, cols: 3 } : { x: cx, y: calls.y - 28 - 32, w: Math.min(wide, 400), cols: 6 };
   const stripY = low ? handTop - 12 : signs.y - 26 - 30;
-  const dh = low ? 46 : 54, dw = dh * RATIO;
-  const deck = low ? { x: left + span - 100, y: h - 164 } : { x: Math.min(left + span - 40, cx + 300), y: stripY - 3 };
+  const dh = 46, dw = dh * RATIO;
+  const deck = low ? { x: left + span - 100, y: h - 164 } : { x: Math.min(left + span - 40, cx + 300), y: stripY - 11 };
   seats[0] = low ? { x: left + 98, y: h - 142 } : { x: Math.max(left + 16 + avatar / 2, cx - 300), y: stripY };
 
   const bottom = low ? stripY - 14 : stripY - 34;

@@ -46,7 +46,7 @@ export function hezLayout(s: HezState, w: number, h: number, deal: boolean, draw
   const perRow = Math.max(4, Math.floor((room - cw) / 31) + 1);
   const rows = hand.length > perRow ? 2 : 1;
   const lift = rows > 1 ? ch * 0.4 : 0;
-  const handY = h - ch / 2 - (low ? 4 : 16);
+  const handY = h - ch / 2 - (low ? 4 : 16) - (low || rows > 1 ? 0 : 12);
   const first = rows > 1 ? Math.floor(hand.length / 2) : 0;
   hand.forEach((c, i) => {
     const back = i < first, m = back ? first : hand.length - first, k = back ? i : i - first;
@@ -79,8 +79,8 @@ export function hezLayout(s: HezState, w: number, h: number, deal: boolean, draw
   s.pile.forEach((c, i) => { places[c.id] = { ...pile, rot: tilt(c.id), scale: ts, face: true, z: 60 + i, delay: 0 }; });
 
   const lowX = left + 104;
-  seats[0] = low ? { x: lowX, y: h - 96 } : { x: Math.max(left + 16, 12) + avatar / 2, y: stripY - 4 };
-  const winsX = left + span - 44;
+  seats[0] = low ? { x: lowX, y: h - 96 } : { x: Math.max(Math.max(left + 16, 12) + avatar / 2, cx - 340), y: stripY - 4 };
+  const winsX = Math.min(left + span - 44, cx + 340);
   return {
     cw, ch, places, center: { x: cx, y: cy }, deck, pile, tw, th, dropLine: handY - lift - ch * 0.42, seats, avatar, fans,
     status: low ? { x: lowX, y: h - 30 } : { x: cx, y: stripY - 4 },

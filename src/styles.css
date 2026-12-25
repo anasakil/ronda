@@ -239,7 +239,7 @@ figcaption { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; }
 .results thead th { font-weight: 600; padding-bottom: 12px; }
 .results .portrait { width: 56px; margin: 0 auto 8px; box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px #16231e2e; }
 .results th + th .portrait { background: #f3d6d2; }
-.results .won .portrait { box-shadow: 0 0 0 3px var(--paper), 0 0 0 7px var(--red); }
+.results .won .portrait { box-shadow: 0 0 0 3px var(--paper), 0 0 0 7px var(--saffron); }
 .results tbody td { width: 30%; font-size: 19px; }
 .results tbody tr { border-top: 1px solid #16231e1f; }
 .results .total [scope=row] { font-weight: 600; color: var(--ink); }
@@ -347,7 +347,7 @@ button:disabled { opacity: .45; cursor: default; }
 .resume span { display: grid; } .resume small { font-size: 14px; font-weight: 400; color: #4c5e56; } .resume b { font: 600 30px/1 var(--display); white-space: nowrap; } .resume i { font-style: normal; opacity: .4; margin: 0 6px; } .resume:active { translate: 0 2px; }
 .home .actions { grid-template-columns: 1fr; gap: 12px; } .home .setup fieldset { display: block; } .home legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .home .primary { font-size: 20px; min-height: 60px; }
-.tune { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 44px; color: var(--soft); font-size: 15px; } .tune:hover { color: #fff; } .tune span { text-decoration: underline; text-decoration-color: #ffffff4d; text-underline-offset: 4px; }
+.tune { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 44px; color: var(--soft); font-size: 15px; } .tune:hover { color: #fff; } .tune b { color: #fff; font-weight: 600; } .tune span { padding-inline-start: 10px; border-inline-start: 1px solid #ffffff59; }
 .record { display: flex; justify-content: center; align-items: center; gap: 10px; }
 @media (max-width: 1024px) and (orientation: portrait) {
   .home { justify-content: flex-start; } .fan { flex: 1 1 auto; min-height: 110px; height: auto; max-height: 360px; --w: clamp(72px, 15.5vh, 158px); }
@@ -505,3 +505,13 @@ button:disabled { opacity: .45; cursor: default; }
 .settings-page section:first-child > fieldset:first-of-type legend { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 800px) { .settings-page section:first-child { align-self: start; } }
 @media (max-width: 360px) { .settings-page h1 { font-size: 21px; } .settings-page > header { padding: 0 4px; } .settings-page section { padding-inline: 12px; } .settings-page .segments { font-size: 14px; } }
+
+/* ---------- Second review ---------- */
+:root[data-table=zarbia] .sheet::backdrop { background: #1a0306cc; }
+.draw:disabled, .change:disabled { opacity: 1; }
+.home:has(.resume) .fan::before { width: calc(var(--w) * 2.2) !important; }
+.friends .join { grid-template-columns: 1fr auto; align-items: end; } .friends .join > :not(.field):not(button) { grid-column: 1 / -1; } .friends .join .field { min-width: 0; } .friends .join button { min-height: 54px; padding-inline: 20px; }
+.friends .sheet-body { gap: 12px; } .friends .hint { margin: 0; }
+@media (max-width: 360px) { .friends .join button { padding-inline: 12px; } .field .code { font-size: 24px; letter-spacing: .14em; } .games button { padding-inline: 0; } }
+@media (max-height: 560px) and (orientation: landscape) { .games { gap: 10px; } .games button { font-size: 22px; } .games button span { display: none; } :root[data-table=zarbia] .fan::before { width: calc(var(--w) * 2.3); } }
+@media (max-width: 740px) and (orientation: landscape) { .fan { --w: 128px; } .games button { font-size: 20px; } }

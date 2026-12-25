@@ -77,8 +77,8 @@ export function Home({ t, settings, set, score, online, onFriends, onPlay, onRes
           <button className="primary" onClick={onPlay}>{score ? t.newGame : t.play}</button>
           {online !== false && <button className="secondary friends-open" disabled={online === null} onClick={onFriends}><ChatIcon />{t.on.friends}</button>}
         </div>
-        <button className="tune" onClick={onSettings} aria-label={t.settings}>
-          <GearIcon /><span>{t[settings.level]}, {gameLine(t, settings)}</span>
+        <button className="tune" onClick={onSettings}>
+          <GearIcon /><b>{t.settings}</b><span>{t[settings.level]}, {gameLine(t, settings)}</span>
         </button>
         {record.won + record.lost > 0 && <p className="record"><span>{t.record(record.won, record.lost)}</span><Tally n={record.won} /></p>}
       </div>
