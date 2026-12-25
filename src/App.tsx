@@ -8,11 +8,14 @@ import { FAN_CARDS, Home, SettingsSheet } from './ui/Home';
 import { Star } from './ui/icons';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
-import { hezConfig, load, loadSettings, save, type Saved, type Settings } from './ui/storage';
+import { hezConfig, kantConfig, load, loadSettings, save, type Saved, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { HezTable } from './ui/HezTable';
 import { useHez, type SavedHez } from './ui/useHez';
 import { isHezConfig } from './game/hez';
+import { KantTable } from './ui/KantTable';
+import { useKant, type SavedKant } from './ui/useKant';
+import { isKantConfig } from './game/kant';
 import { useGame } from './ui/useGame';
 import { serverReady, useOnline } from './ui/useOnline';
 
@@ -23,6 +26,7 @@ const setHash = (code: string) => history.replaceState(null, '', code ? `#${code
 
 /** Score of the match left unfinished, if any. */
 const savedScore = (game: Settings['game']): { seats: number; score: number[] } | null => {
+  if (game === 'kant') { const s = load<SavedKant | null>('match-kant', null); return s && { seats: 4, score: s.game.scores }; }
   if (game === 'hez') { const s = load<SavedHez | null>('match-hez', null); return s && { seats: s.game.config.seats, score: s.game.wins }; }
   const s = load<Saved | null>('match', null);
   return s && { seats: s.game.config.seats, score: s.game.scores };
@@ -44,6 +48,7 @@ export function App() {
   const ready = useDeck(settings.deck);
   const g = useGame(rules || ready < 1);
   const z = useHez(rules || ready < 1);
+  const k = useKant(rules || ready < 1);
   const close = useCallback(() => { setCode(null); setAsking(false); save('table', null); setHash(''); }, []);
   const o = useOnline(code, name, face, close);
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }));
@@ -68,30 +73,34 @@ export function App() {
     return () => removeEventListener('hashchange', read);
   }, []);
 
-  const join = (c: string) => { unlockSound(); g.leave(); z.leave(); setFriends(false); setInvite(''); save('table', c); setHash(c); setCode(c); };
+  const join = (c: string) => { unlockSound(); g.leave(); z.leave(); k.leave(); setFriends(false); setInvite(''); save('table', c); setHash(c); setCode(c); };
   const hez = settings.game === 'hez';
-  const play = () => { unlockSound(); if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const play = () => { unlockSound(); if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
   const common = { t, lang: settings.lang, sound: settings.sound, hints: settings.hints, oneTap: settings.oneTap, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   return (
     <Deck.Provider value={settings.deck}>
-      {(g.view || o.view || z.view || o.hez.view) && ready < 1 ? (
+      {(g.view || o.view || k.view || o.kant.view || z.view || o.hez.view) && ready < 1 ? (
         <main className="lobby loading" role="status"><Star /><p>{t.loading}</p><progress value={ready} aria-label={t.loading} /></main>
       ) : code && o.trouble ? (
         <main className="lobby"><p className="wait-note" role="alert">{t.on[o.trouble]}</p><button className="primary" onClick={close}>{t.home}</button></main>
+      ) : code && o.kant.view ? (
+        <KantTable g={o.kant} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
       ) : code && o.hez.view ? (
         <HezTable g={o.hez} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
       ) : code && o.view ? (
         <Table g={o} online={o} {...common} modalOpen={rules || asking} onHome={() => setAsking(true)} onAgain={() => o.send({ t: 'start' })} />
       ) : code ? (
         <Lobby t={t} o={o} />
+      ) : k.view ? (
+        <KantTable g={k} {...common} modalOpen={rules} onHome={k.leave} onAgain={play} />
       ) : z.view ? (
         <HezTable g={z} {...common} modalOpen={rules} onHome={z.leave} onAgain={play} />
       ) : g.view ? (
         <Table g={g} {...common} modalOpen={rules} onHome={g.leave} onAgain={play} />
       ) : (
         <Home t={t} settings={settings} set={set} score={savedScore(settings.game)} onSettings={() => setTuning(true)} online={online} onFriends={() => setFriends(true)}
-          onPlay={play} onResume={() => { unlockSound(); if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
+          onPlay={play} onResume={() => { unlockSound(); if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
       )}
       {friends && !code && (
         <Friends t={t} settings={settings} set={set} name={name} face={face} onFace={(f) => { setFace(f); save('face', f); }} invite={invite} onJoin={join} onName={(n) => { setName(n); save('name', n); }}
@@ -104,7 +113,7 @@ export function App() {
         </Sheet>
       )}
       {tuning && <SettingsSheet t={t} settings={settings} set={set} onClose={() => setTuning(false)} />}
-      {rules && <Rules t={t} first={(z.view || (code && o.table && isHezConfig(o.table.config))) ? 'hez' : g.view || code ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
+      {rules && <Rules t={t} first={(k.view || (code && o.table && isKantConfig(o.table.config))) ? 'kant' : (z.view || (code && o.table && isHezConfig(o.table.config))) ? 'hez' : g.view || code ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
     </Deck.Provider>
   );
 }

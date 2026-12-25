@@ -3,12 +3,15 @@ import { afterPlay, dealTime, gatherTime, TIME, toCalls } from '../game/calls';
 import { pickup, type GameState } from '../game/engine';
 import type { Level } from '../game/ai';
 import { hezShown, isHez, moveHez, type HezMove, allowed, hezDealTime, type HezState } from '../game/hez';
+import { isKant, KANT_TIME, kantDealTime, moveKant, wasSwept, type KantMove } from '../game/kant';
+import { fillKant, prepareKant } from '../online/kantView';
+import { freshKant, kantAfter, kantSound, type KantMatch, type KantView } from './useKant';
 import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
 import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
 import { playSound } from './sound';
 import { drawnIn, freshHez, hezSound, type HezMatch, type HezView } from './useHez';
-import { hezConfig, load, save, type Settings } from './storage';
+import { hezConfig, kantConfig, load, save, type Settings } from './storage';
 import { fresh, targetsIn, type Match, type View } from './useGame';
 
 /** A private key kept in this browser. It is what gives a player their chair back after a cut. */
@@ -28,7 +31,7 @@ export async function serverReady(): Promise<boolean> {
   } catch { return false; }
 }
 export async function createTable(s: Settings): Promise<string> {
-  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify(s.game === 'hez' ? { ...hezConfig(s), level: s.level } : { seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
+  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify(s.game === 'kant' ? { ...kantConfig(s), level: s.level } : s.game === 'hez' ? { ...hezConfig(s), level: s.level } : { seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()) as { code: string }).code;
 }
@@ -36,6 +39,7 @@ export async function createTable(s: Settings): Promise<string> {
 export type Trouble = 'missing' | 'full' | 'replaced';
 export interface Online extends Match {
   hez: HezMatch;
+  kant: KantMatch;
   table: TableInfo | null;
   linked: boolean;
   trouble: Trouble | null;
@@ -59,6 +63,11 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const [hezView, setHez] = useState<HezView | null>(null);
   const nowHez = useRef<HezView | null>(null);
   const showHez = useCallback((v: HezView | null) => { nowHez.current = v; setHez(v); }, []);
+  const [kantView, setKant] = useState<KantView | null>(null);
+  const nowKant = useRef<KantView | null>(null);
+  /** Our own swap, shown before the server has confirmed it. */
+  const swapping = useRef<KantMove | null>(null);
+  const showKant = useCallback((v: KantView | null) => { nowKant.current = v; setKant(v); }, []);
   const socket = useRef<WebSocket | null>(null);
   const now = useRef<View | null>(null);
   const mine = useRef<{ id: string; at: number } | null>(null);
@@ -87,9 +96,31 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         const hurry = queue.length > 3;
         if (m.t === 'round') {
           setWaiting(false);
-          if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
+          swapping.current = null;
+          if (isKant(m.game)) showKant(freshKant(fillKant(m.game, null), level));
+          else if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
           else show(fresh(fill(m.game, null), level));
           await nap(250);
+        } else if (m.t === 'kant') {
+          const v = nowKant.current;
+          if (!m.move || !v) {
+            if (!hurry) playSound('deal', 20);
+            showKant(freshKant(fillKant(m.game, v?.game ?? null), level, { motion: hurry ? 'still' : 'deal' }));
+            if (!hurry) await nap(kantDealTime - 200);
+            continue;
+          }
+          const own = m.seat === 0 && m.move.t === 'swap' && swapping.current?.t === 'swap' && swapping.current.give === m.move.give && swapping.current.take === m.move.take;
+          if (own) swapping.current = null;
+          const { t: kind } = m.move;
+          const swept = wasSwept(v.game, m.game, m.move) && (kind === 'sweep' || m.game.table[0]?.id !== v.game.table[0]?.id);
+          const ready = own ? v.game : prepareKant(v.game, m.game, m.seat, m.move);
+          if (ready !== v.game && !hurry) { showKant({ ...v, game: ready, motion: 'still' }); await nap(25); if (stale()) return; }
+          let game = own ? fillKant(m.game, ready) : fillKant(m.game, ready, m.seat, m.move);
+          if (!own && !(m.seat === 0 && kind === 'sign')) kantSound(m.move, swept, m.game);
+          // Somebody else moved first: keep showing our swap if it is still possible.
+          if (swapping.current) game = moveKant(game, 0, swapping.current) ?? game;
+          showKant(own ? { ...nowKant.current!, game, motion: 'none' } : m.seat === 0 && kind === 'sign' ? { ...nowKant.current!, game } : kantAfter(nowKant.current!, game, m.seat, m.move, hurry ? { motion: 'still' } : {}));
+          if (m.game.phase !== 'play') { swapping.current = null; if (!hurry) await nap(KANT_TIME.shown); }
         } else if (m.t === 'hez') {
           clock(null);
           const before = nowHez.current?.game ?? null;
@@ -184,7 +215,9 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         if (m.t === 'sync') {
           run++; queue = []; busy = false; tries = 0; mine.current = null;
           setLinked(true); setTable(m.table); setWaiting(false);
-          if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
+          swapping.current = null;
+          if (isKant(m.game)) { const v = nowKant.current; showKant({ ...freshKant(fillKant(m.game, v?.game ?? null), level), signs: v?.signs ?? {}, motion: v ? 'none' : 'still' }); }
+          else if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
           else show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
           return clock(m.limit);
         }
@@ -207,7 +240,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       document.removeEventListener('visibilitychange', wake);
       socket.current?.close();
       socket.current = null;
-      show(null); showHez(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+      show(null); showHez(null); showKant(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
     };
   }, [code]);
 
@@ -233,9 +266,23 @@ export function useOnline(code: string | null, name: string, face: number, onLea
     }
     send(m);
   }, []);
+  const moveKantNow = useCallback((m: KantMove) => {
+    const v = nowKant.current;
+    if (!v || v.game.phase !== 'play' || socket.current?.readyState !== WebSocket.OPEN) return;
+    if (m.t === 'swap') {
+      const game = swapping.current ? null : moveKant(v.game, 0, m);
+      if (!game) return;
+      swapping.current = m;
+      kantSound(m, false, game);
+      showKant(kantAfter(v, game, 0, m));
+    }
+    if (m.t === 'sign') { kantSound(m, false, v.game); showKant(kantAfter(v, v.game, 0, m)); }
+    send({ t: 'kant', move: m });
+  }, []);
   const goNextRound = useCallback(() => { setWaiting(true); send({ t: 'ready' }); }, []);
   const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
 
   const hez: HezMatch = { view: hezView, move: moveHezNow, goNextRound, leave };
-  return { hez, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+  const kant: KantMatch = { view: kantView, move: moveKantNow, goNextRound, leave };
+  return { hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
 }

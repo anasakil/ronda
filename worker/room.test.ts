@@ -3,6 +3,8 @@ import { DECK } from '../src/game/cards';
 import type { ToClient } from '../src/online/protocol';
 import { fill, reveal } from '../src/online/view';
 import { allowed, fits, isHez, type HezState } from '../src/game/hez';
+import { dealKant, isKant, newKant, SIGNS, type KantMove, type KantState } from '../src/game/kant';
+import { fillKant, kantFrom, prepareKant } from '../src/online/kantView';
 import { fillHez, prepareHez } from '../src/online/hezView';
 import type { GameState } from '../src/game/engine';
 import { LIMIT, Room } from './room';
@@ -36,7 +38,7 @@ describe('room', () => {
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || isHez(m.game)) continue;
+          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -69,10 +71,10 @@ describe('room', () => {
     const T = table(2, 2);
     T.room.message('a', { t: 'start' }, T.now);
     T.wait(1500);
-    const turn = T.room.s.game!.turn;
+    const turn = (T.room.s.game as GameState).turn;
     T.wait(LIMIT.turn + 5000);
-    expect(T.room.s.game!.turn).not.toBe(turn);
-    const gone = T.room.s.chairs[T.room.s.game!.turn].token!;
+    expect((T.room.s.game as GameState).turn).not.toBe(turn);
+    const gone = T.room.s.chairs[(T.room.s.game as GameState).turn].token!;
     T.on.delete(gone); T.room.gone(gone, T.now);
     expect(T.room.s.due!.at - T.now).toBe(LIMIT.away);
     T.on.add(gone); T.room.hello(gone, 'Retour', 99, T.now);
@@ -139,5 +141,58 @@ describe('hez 2 room', () => {
       expect(game().phase).toBe('over');
       expect(Math.max(...game().wins)).toBe(3);
     }
+  });
+});
+
+describe('kant copy room', () => {
+  it('plays real-time matches without leaking hands or signs, and every screen stays consistent', () => {
+    for (const humans of [1, 3, 4]) {
+      let now = 1000, seed = humans;
+      const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+      const on = new Set<string>(), inbox: Record<string, ToClient[]> = {};
+      const room = new Room(Room.create('KANTT', { game: 'kant', seats: 4, target: 3 }, 'hard', now), (t, m) => (inbox[t] ??= []).push(structuredClone(m)), (t) => on.has(t), rng);
+      const names = ['a', 'b', 'c', 'd'].slice(0, humans);
+      for (const n of names) { on.add(n); room.hello(n, n, 0, now); }
+      room.message('a', { t: 'start' }, now);
+      const screens: Record<string, KantState> = {};
+      const game = () => room.s.game as KantState;
+      for (let i = 0; i < 20000 && game().phase !== 'over'; i++) {
+        const g = game();
+        if (g.phase === 'roundEnd') names.forEach((n) => room.message(n, { t: 'ready' }, now));
+        else if (g.phase === 'play' && rng() < 0.6) {
+          const seat = Math.floor(rng() * humans), h = g.hands[seat], pair = h.find((c) => g.table.some((x) => x.rank === c.rank));
+          const has = (k: number) => new Set(g.hands[k].map((c) => c.rank)).size === 1;
+          const move: KantMove = has((seat + 2) % 4) ? { t: 'call', call: 'kant' } : has(seat) ? { t: 'sign', sign: SIGNS[Math.floor(rng() * 6)] }
+            : pair ? { t: 'swap', give: h.find((c) => c.rank !== pair.rank)!.id, take: g.table.find((x) => x.rank === pair.rank)!.id } : { t: 'vote' };
+          now += 200; if (room.s.due && room.s.due.at < now) room.tick(now); else room.message(names[seat], { t: 'kant', move }, now);
+        } else { now = Math.max(now, room.s.due!.at); room.tick(now); }
+        for (const n of names) for (const m of inbox[n].splice(0)) {
+          if (!('game' in m) || !m.game || !isKant(m.game)) continue;
+          const v = m.game, open = v.phase === 'roundEnd' || v.phase === 'over';
+          expect(v.known.flat().length + v.deck.filter((c) => c.id !== '?').length + v.bin.filter((c) => c.id !== '?').length).toBe(0);
+          if (!open) { expect(v.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true); expect(v.signs[1]).toBe(null); expect(v.signs[0]).not.toBe(null); }
+          const old = screens[n] ?? null;
+          const m2 = m.t === 'kant' ? m : null;
+          const ready = old && m2 ? prepareKant(old, v, m2.seat, m2.move) : m.t === 'round' ? null : old;
+          const full = fillKant(v, ready, m2?.seat, m2?.move);
+          const ids = [...full.deck, ...full.bin, ...full.table, ...full.hands.flat()].map((c) => c.id);
+          expect([ids.length, new Set(ids).size, ids.includes('?')]).toEqual([40, 40, false]);
+          // What the screen shows moving is exactly one card in and one card out.
+          if (m2?.move?.t === 'swap' && ready) {
+            const { give, take } = m2.move;
+            expect(full.hands[m2.seat].map((c) => c.id)).toEqual(ready.hands[m2.seat].map((c) => (c.id === give ? take : c.id)));
+          }
+          if (m2?.move && m2.move.t !== 'swap' && old && ready) for (const k of [1, 2, 3]) if (!open) expect(full.hands[k].map((c) => c.id)).toEqual(ready.hands[k].map((c) => c.id));
+          screens[n] = full;
+        }
+      }
+      expect(game().phase).toBe('over');
+      expect(Math.max(...game().scores)).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('hides the other team, then shows it when the round is over', () => {
+    const s = dealKant(newKant({ game: 'kant', seats: 4, target: 3 }));
+    expect(kantFrom(s, 1).signs).toEqual([s.signs[1], null]);
+    expect(kantFrom({ ...s, phase: 'roundEnd' }, 1).hands[1]).toEqual(s.hands[2]);
   });
 });

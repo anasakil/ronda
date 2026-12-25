@@ -17,14 +17,14 @@ export function Sheet({ label, children, onClose, className = '', festive = fals
   );
 }
 
-export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez'; onClose: () => void }) {
+export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' | 'kant'; onClose: () => void }) {
   const [game, setGame] = useState(first);
-  const { intro, sections } = game === 'hez' ? t.hez : t;
+  const { intro, sections } = game === 'kant' ? t.kant : game === 'hez' ? t.hez : t;
   return (
     <Sheet label={t.rules} onClose={onClose} className="rules">
       <header>
         <div className="which-rules" role="radiogroup" aria-label={t.rules}>
-          {([['ronda', t.ronda], ['hez', t.hez.name]] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={game === id} onClick={() => { setGame(id); }}>{name}</button>)}
+          {([['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name]] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={game === id} onClick={() => { setGame(id); }}>{name}</button>)}
         </div>
         <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
       </header>

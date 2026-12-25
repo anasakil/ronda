@@ -118,7 +118,7 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
             ))}
             <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
             
-            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip="hez" />}
+            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['hez']} />}
 
             {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * board.pileScale[1] * 0.5 }} label={t.left} />}
             {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}

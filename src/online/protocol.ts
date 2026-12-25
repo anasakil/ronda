@@ -1,7 +1,11 @@
 import type { Suit } from '../game/cards';
 import type { Level } from '../game/ai';
 import type { HezConfig, HezEvent, HezMove, HezState } from '../game/hez';
+import type { KantConfig, KantMove, KantState } from '../game/kant';
 import type { Config, GameEvent, GameState, Seat } from '../game/engine';
+
+export type AnyConfig = Config | HezConfig | KantConfig;
+export type AnyGame = GameState | HezState | KantState;
 
 export const PHRASES = ['salam', 'mezyan', 'hhh', 'zreb', 'darba', 'hez', 'gg'] as const;
 export type Phrase = (typeof PHRASES)[number];
@@ -18,7 +22,7 @@ export interface Chair {
   connected: boolean;
   host: boolean;
 }
-export interface TableInfo { code: string; config: Config | HezConfig; level: Level; status: 'lobby' | 'play'; chairs: Chair[] }
+export interface TableInfo { code: string; config: AnyConfig; level: Level; status: 'lobby' | 'play'; chairs: Chair[] }
 
 export type ToServer =
   | { t: 'hello'; token: string; name: string; face: number }
@@ -26,6 +30,7 @@ export type ToServer =
   | { t: 'start' }
   | { t: 'play'; id: string; suit?: Suit }
   | { t: 'draw' }
+  | { t: 'kant'; move: KantMove }
   | { t: 'ready' }
   | { t: 'say'; phrase: Phrase }
   | { t: 'leave' };
@@ -33,10 +38,12 @@ export type ToServer =
 /** limit: ms a person has for this turn, or null when nobody is being timed. */
 export type ToClient =
   | { t: 'table'; table: TableInfo }
-  | { t: 'sync'; table: TableInfo; game: GameState | HezState | null; limit: number | null }
-  | { t: 'round'; game: GameState | HezState }
+  | { t: 'sync'; table: TableInfo; game: AnyGame | null; limit: number | null }
+  | { t: 'round'; game: AnyGame }
   /** Hez 2: the deal when there is no move. */
   | { t: 'hez'; seat: Seat; move: HezMove | null; game: HezState; events: HezEvent[]; limit: number | null }
+  /** Kant Copy: the deal when there is no move. */
+  | { t: 'kant'; seat: Seat; move: KantMove | null; game: KantState }
   | { t: 'deal'; game: GameState; events: GameEvent[]; limit: number | null }
   | { t: 'play'; seat: Seat; id: string; game: GameState; events: GameEvent[]; limit: number | null }
   | { t: 'say'; seat: Seat; phrase: Phrase }

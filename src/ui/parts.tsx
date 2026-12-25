@@ -103,13 +103,13 @@ export function SeatFace({ seat, face, on, team, online, t, children, p, size }:
   );
 }
 
-export function Talk({ online, t, x, y, skip }: { online: Online; t: Dict; x: number; y: number; skip: string }) {
+export function Talk({ online, t, x, y, skip }: { online: Online; t: Dict; x: number; y: number; skip: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       {open && <button className="talk-away" tabIndex={-1} aria-hidden="true" onClick={() => setOpen(false)} />}
       <div className={`talk ${open ? 'open' : ''}`} style={at({ x, y })} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}>
-        {open && <div className="phrases">{PHRASES.filter((p) => p !== skip).map((p) => <button key={p} dir="auto" onClick={() => { online.send({ t: 'say', phrase: p }); setOpen(false); }}>{t.on.phrases[p]}</button>)}</div>}
+        {open && <div className="phrases">{PHRASES.filter((p) => !skip.includes(p)).map((p) => <button key={p} dir="auto" onClick={() => { online.send({ t: 'say', phrase: p }); setOpen(false); }}>{t.on.phrases[p]}</button>)}</div>}
         <button className="talk-open" aria-label={t.on.say} aria-expanded={open} onClick={() => setOpen(!open)}><ChatIcon /></button>
       </div>
     </>

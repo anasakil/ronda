@@ -1,9 +1,10 @@
 # Ronda
 
-Two Moroccan card games in the browser, against the computer or online with friends, in French, English and Darija:
+Three Moroccan card games in the browser, against the computer or online with friends, in French, English and Darija:
 
 - **Ronda**: 1 against 1 or 2 against 2, to 21 or 41 points.
 - **Hez 2** (hez jouj): 2 to 4 players, each for themselves, first to 1, 3 or 5 rounds.
+- **Kant Copy**: 2 against 2, in real time, with a secret sign between partners, to 3, 5 or 7 points.
 
 ## Run
 
@@ -36,6 +37,8 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | --- | --- |
 | `src/game/` | Rules, scoring and computer players. Pure TypeScript, no React or browser code. |
 | `src/game/hez.ts` | Hez 2: rules and computer player. |
+| `src/game/kant.ts` | Kant Copy: rules, computer players and what is due when. |
+| `src/ui/KantTable.tsx`, `useKant.ts`, `kantLayout.ts` | Kant Copy on screen. |
 | `src/ui/HezTable.tsx`, `useHez.ts`, `hezLayout.ts` | Hez 2 on screen. `parts.tsx` holds what both games share. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
 | `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |
@@ -50,6 +53,16 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 ## React Native
 
 `src/game/` and `src/ui/layout.ts` can be copied as they are. The parts to rewrite are the views, the sound (`sound.ts`), storage (`storage.ts`, use AsyncStorage) and card animation (Reanimated springs, with the values from `motion.ts`, fed by `layout()`).
+
+## Kant Copy rules used
+
+No written Moroccan rules were found, only that it is played 2 against 2. The game follows its French and English relatives (Kems, Kent, Carré-Coupé):
+
+- 4 cards each, 4 open in the middle. No turns: swap one card for one, the first to touch a card gets it.
+- New cards in the middle when all four agree, or after 13 seconds without a swap.
+- Each team has a secret sign, new every round. Everyone sees the signs that are made; false ones are allowed.
+- **Kant:** the partner has four alike, +1 (+2 if both have). **Copy:** an opponent has four, +1 (+2 if both have). A wrong call gives 1 point to the other team.
+- The server keeps the hands and the other team's sign to itself until the round ends.
 
 ## Hez 2 rules used
 

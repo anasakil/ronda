@@ -135,7 +135,7 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
             {hands.map((x, seat) => seat > 0 && x.length > 0 && <Count key={seat} n={x.length} p={{ x: board.fans[seat].x, y: board.fans[seat].y + board.ch * 0.1 }} label={t.cards} />)}
             {config.wins > 1 && <span className="my-wins" style={at(board.wins)}><Wins n={game.wins[0]} of={config.wins} label={t.hez.wins} /></span>}
             <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
-            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip="darba" />}
+            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['darba']} />}
 
             <div className="calls" style={at(board.center)} aria-live="polite">
               {playing && (two || skip || suit) && (

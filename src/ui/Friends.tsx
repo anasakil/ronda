@@ -3,6 +3,7 @@ import { cleanCode, cleanName, CODE_LENGTH, FACES } from '../online/protocol';
 import { Avatar } from './Avatar';
 import { CloseIcon, CopyIcon, HomeIcon, PlusIcon, ShareIcon, SwapIcon } from './icons';
 import type { Dict } from './i18n';
+import { isKantConfig } from '../game/kant';
 import { isHezConfig } from '../game/hez';
 import { Choice, gameLine, PlayersChoice } from './Home';
 import { Sheet } from './Sheet';
@@ -46,7 +47,7 @@ export function Friends({ t, settings, set, name, face, onFace, invite, onName, 
       {!invite && (
         <>
           <div className="pick">
-            <Choice label={t.game} value={settings.game} options={[['ronda', t.ronda], ['hez', t.hez.name]]} onChange={(game) => set({ game })} />
+            <Choice label={t.game} value={settings.game} options={[['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name]]} onChange={(game) => set({ game })} />
             <PlayersChoice t={t} settings={settings} set={set} />
           </div>
           <button className="primary" disabled={busy} onClick={open}>{busy ? t.on.opening : t.on.create}</button>
@@ -70,8 +71,8 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const table = o.table;
   if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
   const link = `${location.origin}${location.pathname}#${table.code}`;
-  const { config } = table, hez = isHezConfig(config);
-  const text = `${hez ? t.hez.invite : t.on.inviteText} ${link}`;
+  const { config } = table, hez = isHezConfig(config), kant = isKantConfig(config);
+  const text = `${kant ? t.kant.invite : hez ? t.hez.invite : t.on.inviteText} ${link}`;
   const host = table.chairs[0].host;
   const chairs = [...table.chairs].sort((a, b) => a.at - b.at);
   const people = chairs.filter((c) => c.human).length;
@@ -95,7 +96,7 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
   };
   return (
     <main className="lobby">
-      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{t.on.table}</h1><span className="which">{hez ? t.hez.name : t.ronda}</span></header>
+      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{t.on.table}</h1><span className="which">{kant ? t.kant.name : hez ? t.hez.name : t.ronda}</span></header>
       <section className="ticket">
         <p>{t.on.code}</p>
         <output dir="ltr">{table.code}</output>

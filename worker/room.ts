@@ -1,10 +1,12 @@
 import { chooseCard, type Level } from '../src/game/ai';
 import type { Rng } from '../src/game/cards';
 import { afterPlay, dealTime, gatherTime, toCalls } from '../src/game/calls';
-import { deal, newGame, nextRound, pickup, play, type Config, type GameState } from '../src/game/engine';
-import { allowed, chooseHez, dealHez, hezDealTime, hezShown, isHez, isHezConfig, moveHez, newHez, nextHezRound, type HezConfig, type HezEvent, type HezMove, type HezState } from '../src/game/hez';
+import { deal, newGame, nextRound, pickup, play, type GameState } from '../src/game/engine';
+import { allowed, chooseHez, dealHez, hezDealTime, hezShown, isHez, isHezConfig, moveHez, newHez, nextHezRound, type HezEvent, type HezMove, type HezState } from '../src/game/hez';
+import { afterKant, dealKant, isKant, isKantConfig, KANT_TIME, kantDealTime, kantDue, moveKant, newKant, nextKantRound, planKant, stepKant, wasSwept, type Autos, type KantMove, type KantPlan, type KantState } from '../src/game/kant';
+import { kantFrom } from '../src/online/kantView';
 import { hezEventsFrom, hezFrom } from '../src/online/hezView';
-import { cleanName, FACES, PHRASES, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
+import { cleanName, FACES, PHRASES, type AnyConfig, type AnyGame, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
 import { eventsFrom, viewFrom } from '../src/online/view';
 
 export const LIMIT = { turn: 25_000, away: 5_000, bot: 750, next: 20_000, empty: 30 * 60_000, idle: 3 * 3600_000 };
@@ -12,11 +14,13 @@ export const LIMIT = { turn: 25_000, away: 5_000, bot: 750, next: 20_000, empty:
 interface Chair { token: string | null; name: string; face: number }
 export interface RoomState {
   code: string;
-  config: Config | HezConfig;
+  config: AnyConfig;
   level: Level;
   host: string | null;
   chairs: Chair[];
-  game: GameState | HezState | null;
+  game: AnyGame | null;
+  /** Kant Copy: what the computer players are about to do. */
+  plan?: KantPlan;
   ready: number[];
   /** The next thing the server does by itself. */
   due: { at: number; what: 'deal' | 'move' | 'next' | 'close' } | null;
@@ -35,7 +39,7 @@ export class Room {
     private rng: Rng = Math.random,
   ) {}
 
-  static create(code: string, config: Config | HezConfig, level: Level, now: number): RoomState {
+  static create(code: string, config: AnyConfig, level: Level, now: number): RoomState {
     return {
       code, config, level, host: null, game: null, ready: [],
       chairs: Array.from({ length: config.seats }, () => ({ token: null, name: '', face: 0 })),
@@ -45,7 +49,7 @@ export class Room {
 
   private at = (token: string) => this.s.chairs.findIndex((c) => c.token === token);
   private present = (i: number) => { const { token } = this.s.chairs[i]; return token !== null && this.online(token); };
-  private look = (seat: number) => { const g = this.s.game!; return isHez(g) ? hezFrom(g, seat) : viewFrom(g, seat); };
+  private look = (seat: number) => { const g = this.s.game!; return isKant(g) ? kantFrom(g, seat) : isHez(g) ? hezFrom(g, seat) : viewFrom(g, seat); };
   private anyone = () => this.s.chairs.some((_, i) => this.present(i));
 
   private info(seat: number): TableInfo {
@@ -65,7 +69,7 @@ export class Room {
   private sync(token: string, now: number) {
     const seat = this.at(token);
     const { game, due } = this.s;
-    const timed = game?.phase === 'play' && due?.what === 'move' && this.present(game.turn);
+    const timed = game?.phase === 'play' && !isKant(game) && due?.what === 'move' && this.present(game.turn);
     this.send(token, { t: 'sync', table: this.info(seat), game: game && this.look(seat), limit: timed ? Math.max(0, due!.at - now) : null });
   }
 
@@ -81,7 +85,7 @@ export class Room {
     this.s.chairs[seat].face = Number.isInteger(rawFace) && (rawFace as number) >= 0 && (rawFace as number) < FACES ? (rawFace as number) : seat;
     this.s.host ??= token;
     if (!this.s.game) this.s.due = { at: now + LIMIT.idle, what: 'close' };
-    else if (this.s.due?.what === 'close' || this.s.game.turn === seat) this.schedule(now, 600);
+    else if (this.s.due?.what === 'close' || isKant(this.s.game) || this.s.game.turn === seat) this.schedule(now, 600);
     this.sync(token, now);
     this.tellTable();
     return true;
@@ -90,7 +94,7 @@ export class Room {
   gone(token: string, now: number) {
     if (this.at(token) < 0) return;
     if (!this.anyone()) this.s.due = { at: now + LIMIT.empty, what: 'close' };
-    else if (this.s.game?.phase === 'play' && this.s.game.turn === this.at(token)) this.schedule(now, 0);
+    else if (this.s.game?.phase === 'play' && (isKant(this.s.game) || this.s.game.turn === this.at(token))) this.schedule(now, 0);
     this.tellTable();
   }
 
@@ -108,9 +112,15 @@ export class Room {
       }
       case 'start': {
         if (token !== s.host || (s.game && s.game.phase !== 'over')) return;
-        s.game = isHezConfig(s.config) ? newHez(s.config, this.rng) : newGame(s.config, this.rng);
+        s.game = isKantConfig(s.config) ? newKant(s.config, this.rng) : isHezConfig(s.config) ? newHez(s.config, this.rng) : newGame(s.config, this.rng);
         this.tellTable();
         return this.newRound(now);
+      }
+      case 'kant': {
+        if (!isKant(s.game) || !msg.move || msg.move.t === 'sweep') return;
+        // Too late or not possible: show the player the real table again.
+        if (!this.playKant(seat, msg.move, now)) this.sync(token, now);
+        return;
       }
       case 'draw':
       case 'play': {
@@ -119,7 +129,7 @@ export class Room {
           if (s.game.turn !== seat || !allowed(s.game, m)) return this.sync(token, now);
           return this.moveHez(m, now);
         }
-        if (msg.t === 'draw') return;
+        if (msg.t === 'draw' || isKant(s.game)) return;
         if (s.game?.phase !== 'play' || s.game.turn !== seat || !s.game.hands[seat].some((c) => c.id === msg.id)) return this.sync(token, now);
         return this.move(msg.id, now);
       }
@@ -136,7 +146,7 @@ export class Room {
         s.chairs[seat] = { token: null, name: '', face: 0 };
         if (s.host === token) s.host = (s.chairs.find((c) => c.token && this.online(c.token)) ?? s.chairs.find((c) => c.token))?.token ?? null;
         if (!this.anyone()) s.due = { at: now + LIMIT.empty, what: 'close' };
-        else if (s.game?.phase === 'play' && s.game.turn === seat) this.schedule(now, 0);
+        else if (s.game?.phase === 'play' && (isKant(s.game) || s.game.turn === seat)) this.schedule(now, 0);
         return this.tellTable();
       }
     }
@@ -147,6 +157,21 @@ export class Room {
     const { due, game } = this.s;
     if (!due || due.at > now + 5) return true;
     if (due.what === 'close') return false;
+    if (isKant(game)) {
+      if (due.what === 'deal' && game.phase === 'deal') {
+        const state = this.s.game = dealKant(game);
+        this.s.plan = planKant(now + kantDealTime, this.autos(), this.rng);
+        this.schedule(now, 0);
+        this.each((i) => ({ t: 'kant', seat: 0, move: null, game: kantFrom(state, i) }));
+      }
+      if (due.what === 'move' && game.phase === 'play') {
+        const step = stepKant(game, this.s.plan!, now, this.autos(), this.rng);
+        if (step) this.s.plan = step.plan;
+        if (!step?.move || !this.playKant(step.seat, step.move, now)) this.schedule(now, 0);
+      }
+      if (due.what === 'next' && game.phase === 'roundEnd') this.next(now);
+      return true;
+    }
     if (isHez(game)) {
       if (due.what === 'deal' && game.phase === 'deal') this.showHez(dealHez(game), 0, null, [], now);
       if (due.what === 'move' && game.phase === 'play') this.moveHez(chooseHez(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng), now);
@@ -161,7 +186,7 @@ export class Room {
 
   private next(now: number) {
     const g = this.s.game!;
-    this.s.game = isHez(g) ? nextHezRound(g, this.rng) : nextRound(g, this.rng);
+    this.s.game = isKant(g) ? nextKantRound(g, this.rng) : isHez(g) ? nextHezRound(g, this.rng) : nextRound(g, this.rng);
     this.newRound(now);
   }
   private newRound(now: number) {
@@ -174,6 +199,16 @@ export class Room {
     this.s.game = state;
     this.schedule(now, dealTime(state.hands.flat().length, events.length > 0));
     this.each((i) => ({ t: 'deal', game: viewFrom(state, i), events: eventsFrom(events, i, state.config.seats), limit: this.limit }));
+  }
+  private autos = (): Autos => this.s.chairs.map((_, i) => (this.present(i) ? null : this.s.level));
+  private playKant(seat: number, m: KantMove, now: number): boolean {
+    const before = this.s.game as KantState, state = moveKant(before, seat, m, this.rng);
+    if (!state) return false;
+    this.s.game = state;
+    this.s.plan = afterKant(this.s.plan!, state, seat, m, now, this.autos(), wasSwept(before, state, m), this.rng);
+    this.schedule(now, KANT_TIME.shown);
+    this.each((i) => ({ t: 'kant', seat: (seat - i + 4) % 4, move: m, game: kantFrom(state, i) }));
+    return true;
   }
   private moveHez(m: HezMove, now: number) {
     const before = this.s.game as HezState;
@@ -204,7 +239,10 @@ export class Room {
     if (g.phase === 'deal') this.s.due = { at: now + shown + 450, what: 'deal' };
     else if (g.phase === 'roundEnd') this.s.due = { at: now + shown + LIMIT.next, what: 'next' };
     else if (g.phase === 'over') this.s.due = { at: now + LIMIT.idle, what: 'close' };
-    else {
+    else if (isKant(g)) {
+      const at = kantDue(this.s.plan!, this.autos());
+      this.s.due = at === null ? { at: now + LIMIT.idle, what: 'close' } : { at: Math.max(at, now + 50), what: 'move' };
+    } else {
       const human = this.s.chairs[g.turn].token !== null, here = this.present(g.turn);
       if (here) this.limit = LIMIT.turn;
       this.s.due = { at: now + shown + (here ? LIMIT.turn : human ? LIMIT.away : LIMIT.bot), what: 'move' };

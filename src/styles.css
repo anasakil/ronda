@@ -443,3 +443,31 @@ button:disabled { opacity: .45; cursor: default; }
 .ranks .portrait { flex: none; width: 48px; margin: 0; } .ranks li > span:nth-child(2) { flex: 1; display: grid; min-width: 0; } .ranks strong { font-size: 18px; } .ranks small { font-size: 14px; color: #4c5e56; }
 .ranks .first .portrait { box-shadow: 0 0 0 3px var(--paper), 0 0 0 6px var(--saffron); } .ranks .wins svg { width: 20px; height: 20px; fill: #16231e26; } .ranks .wins svg.won { fill: #eba800; }
 @media (prefers-reduced-motion: reduce) { .hez .stamp { animation-name: hold; } .draw.must, .called, .suits { animation: none; } }
+
+/* ---------- Kant Copy ---------- */
+.games button { min-width: 0; font-size: clamp(25px, 7.4vw, 40px); white-space: nowrap; } .games button:last-child { flex-grow: 1.5; }
+@media (max-width: 360px) { .games button { font-size: 23px; } .games { gap: 8px; } }
+.which-rules { gap: 14px; } .which-rules button { font-size: clamp(21px, 5.6vw, 30px); white-space: nowrap; }
+.always { display: grid; place-items: center; min-height: 52px; border-radius: var(--r-control); background: var(--deep); color: var(--soft); } .sheet .always { background: #16231e12; color: var(--ink); }
+.sign { display: block; width: 1em; height: 1em; }
+.card.pickable { pointer-events: auto; cursor: pointer; touch-action: manipulation; } .card.pickable:focus-visible .face:not(.back) { box-shadow: 0 0 0 4px var(--saffron); }
+.signs, .shouts { position: absolute; z-index: 170; translate: -50% -50%; display: grid; gap: 6px; }
+.signs button { display: grid; place-items: center; height: 48px; border-radius: 14px; font-size: 32px; background: #06291f66; transition: background .2s; } .signs button:hover { background: #06291fb3; } .signs button:active { scale: .92; }
+.signs .secret { background: var(--saffron); box-shadow: 0 0 0 3px #fffdf8; } .signs.now .secret { animation: call-me 1s ease-in-out infinite; }
+.shouts { gap: 10px; } .shout { display: grid; place-content: center; justify-items: center; height: 50px; border-radius: var(--r-control); font: 600 24px/1 var(--display); color: var(--ink); background: var(--saffron); box-shadow: 0 4px 0 var(--edge); transition: translate .12s, box-shadow .12s; } .shout small { font: 400 13px/1.2 'Readex Pro Variable', 'Readex Pro', sans-serif; }
+.shout.them { color: #fff; background: var(--red); box-shadow: 0 4px 0 #8f141b; } .shout:active { translate: 0 4px; box-shadow: none; }
+.signs button:disabled, .shout:disabled { opacity: .55; }
+.change { position: absolute; z-index: 100; translate: -50% -50%; cursor: pointer; border-radius: 12px; } .change span { position: absolute; left: 50%; bottom: -6px; translate: -50% 0; padding: 1px 10px; border-radius: 12px; font-size: 13px; font-weight: 600; background: var(--paper); color: var(--ink); white-space: nowrap; } .change:disabled span { background: var(--night); color: var(--soft); }
+.sign-bubble { position: absolute; z-index: 215; left: 50%; top: 50%; margin: -38px 0 0 -38px; font-size: 76px; border-radius: 50%; filter: drop-shadow(0 6px 12px rgb(var(--shade) / .6)); animation: make-sign 1.9s both; pointer-events: none; }
+@keyframes make-sign { 0% { opacity: 0; scale: .4; } 12% { opacity: 1; scale: 1.12; } 20%, 82% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: .7; } }
+.did { position: absolute; inset: -4px; border-radius: 50%; animation: did .7s both; } @keyframes did { from { box-shadow: 0 0 0 0 #ffffffd9; } to { box-shadow: 0 0 0 14px #ffffff00; } }
+.voted { position: absolute; right: -8px; top: -6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; font-size: 13px; font-weight: 700; background: var(--paper); color: var(--cobalt); }
+.kant .stamp { animation: stamp-in 1.5s both; } .kant .reveal .stamp { animation-duration: 2.6s; } .call-text .sign { font-size: 74px; margin: 4px 0; } .kant .reveal strong { font-size: 24px; }
+.why { margin: 16px 0 4px; text-align: center; font-size: 17px; }
+.proof { list-style: none; margin: 8px 0; padding: 0; } .proof li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; padding: 8px 0; } .proof .portrait { width: 44px; margin: 0; } .proof strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.proof .cards { display: flex; } .proof .face { position: relative; inset: auto; width: 50px; height: 77px; flex: none; } .proof .face + .face { margin-left: -17px; }
+.kant .seat.team0 .name { background: var(--paper); color: var(--ink); font-weight: 600; }
+.tally-line { display: flex; justify-content: center; align-items: center; gap: 12px; margin: 6px 0 16px; padding-top: 10px; border-top: 1px solid #16231e1f; } .tally-line b { font: 600 40px/1.1 var(--display); } .tally-line i { font-style: normal; opacity: .4; } .tally-line span { flex: 1; } .tally-line span:first-child { text-align: end; }
+@media (max-height: 520px) { .signs button { height: 44px; font-size: 28px; } .sign-bubble { font-size: 60px; margin: -30px 0 0 -30px; } .call-text .sign { font-size: 50px; } .kant .status { font-size: 13px; padding: 1px 12px; } }
+@media (prefers-reduced-motion: reduce) { .kant .stamp, .sign-bubble { animation-name: hold; } .did, .signs.now .secret { animation: none; } }
+.results .wait-note { flex: 1 1 100%; }

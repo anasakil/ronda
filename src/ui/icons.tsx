@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { Suit } from '../game/cards';
+import type { Sign } from '../game/kant';
 const icon = (d: string) => () => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
@@ -25,6 +26,20 @@ const SUIT_ART: Record<Suit, React.ReactNode> = {
 };
 export const SuitIcon = ({ suit }: { suit: Suit }) => (
   <svg className="suit" viewBox="0 0 48 48" stroke="#16231e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SUIT_ART[suit]}</svg>
+);
+
+/** The six signs of Kant Copy, as faces that stay readable when small. */
+const EYES = <><circle cx="17" cy="21" r="2.6" fill="#16231e" stroke="none" /><circle cx="31" cy="21" r="2.6" fill="#16231e" stroke="none" /></>;
+const SIGN_ART: Record<Sign, React.ReactNode> = {
+  wink: <><circle cx="17" cy="21" r="2.6" fill="#16231e" stroke="none" /><path d="M27 22q4-4 8 0M17 31q7 6 14 0" /></>,
+  tongue: <>{EYES}<path d="M15 30h18" /><path fill="#d8232a" d="M20 30h9v6a4.5 4.5 0 0 1-9 0z" /></>,
+  brow: <>{EYES}<path d="M12 16l8-1M27 11q5-3 8 1M19 33h10" /></>,
+  grin: <><path d="M13 21q4-5 8 0M27 21q4-5 8 0" /><path fill="#fffdf8" d="M13 28h22c0 7-5 10-11 10s-11-3-11-10z" /></>,
+  sleep: <><path d="M12 21q4 4 8 0M28 21q4 4 8 0M20 32h8" /></>,
+  kiss: <>{EYES}<path fill="#d8232a" d="M24 27c5-1 6 3 2 4 4 1 3 6-2 5-3-1-3-8 0-9z" /></>,
+};
+export const SignFace = ({ sign }: { sign: Sign }) => (
+  <svg className="sign" viewBox="0 0 48 48" fill="none" stroke="#16231e" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#ffd21f" />{SIGN_ART[sign]}</svg>
 );
 
 const KHATAM = 'M50 2 64.06 16.06H83.94V35.94L98 50 83.94 64.06V83.94H64.06L50 98 35.94 83.94H16.06V64.06L2 50 16.06 35.94V16.06H35.94Z';
