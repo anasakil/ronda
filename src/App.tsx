@@ -7,7 +7,8 @@ import { Deck } from './ui/CardView';
 import { loadDeck, useDeck } from './ui/deck';
 import { Friends, Lobby } from './ui/Friends';
 import { DICTS } from './ui/i18n';
-import { FAN_CARDS, Home, SettingsSheet } from './ui/Home';
+import { FAN_CARDS, Home } from './ui/Home';
+import { SettingsPage } from './ui/Settings';
 import { Star } from './ui/icons';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
@@ -59,6 +60,12 @@ export function App() {
   const o = useOnline(code, name, face, close);
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }));
 
+  // The settings are a page: the back button and the back swipe of the phone leave it.
+  useEffect(() => {
+    const left = () => setTuning(false);
+    addEventListener('popstate', left);
+    return () => removeEventListener('popstate', left);
+  }, []);
   useLayoutEffect(() => { document.documentElement.dataset.table = settings.table; if (settings.table === 'zarbia') RUG.forEach((src) => { new Image().src = src; }); }, [settings.table]);
   useEffect(() => {
     save('settings', settings);
@@ -105,8 +112,10 @@ export function App() {
         <HezTable g={z} {...common} modalOpen={rules} onHome={z.leave} onAgain={play} />
       ) : g.view ? (
         <Table g={g} {...common} modalOpen={rules} onHome={g.leave} onAgain={play} />
+      ) : tuning ? (
+        <SettingsPage t={t} settings={settings} set={set} onBack={() => history.back()} />
       ) : (
-        <Home t={t} settings={settings} set={set} score={savedScore(settings.game)} onSettings={() => setTuning(true)} online={online} onFriends={() => setFriends(true)}
+        <Home t={t} settings={settings} set={set} score={savedScore(settings.game)} onSettings={() => { history.pushState({ settings: true }, ''); setTuning(true); }} online={online} onFriends={() => setFriends(true)}
           onPlay={play} onResume={() => { unlockSound(); if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
       )}
       {friends && !code && (
@@ -119,7 +128,6 @@ export function App() {
           <div className="actions"><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary" onClick={o.leave}>{t.on.leave}</button></div>
         </Sheet>
       )}
-      {tuning && <SettingsSheet t={t} settings={settings} set={set} onClose={() => setTuning(false)} />}
       {rules && <Rules t={t} first={(k.view || (code && o.table && isKantConfig(o.table.config))) ? 'kant' : (z.view || (code && o.table && isHezConfig(o.table.config))) ? 'hez' : g.view || code ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
     </Deck.Provider>
   );

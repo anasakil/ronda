@@ -1,7 +1,6 @@
 import { useId } from 'react';
 import { Face } from './CardView';
-import { ChatIcon, CloseIcon, GearIcon, RulesIcon } from './icons';
-import { Sheet } from './Sheet';
+import { ChatIcon, GearIcon, RulesIcon } from './icons';
 import { LANGS, type Dict } from './i18n';
 import { load, type Record_, type Settings } from './storage';
 import { Tally } from './Tally';
@@ -30,7 +29,7 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 }
 
 export const FAN_CARDS = [...new Set([...FAN, ...HEZ_FAN, ...KANT_FAN])];
-const rounds = (t: Dict, n: number) => (n === 1 ? t.hez.oneRound : t.hez.rounds(n));
+export const rounds = (t: Dict, n: number) => (n === 1 ? t.hez.oneRound : t.hez.rounds(n));
 /** One line that says what will be played. */
 export const gameLine = (t: Dict, s: Settings) => (s.game === 'kant' ? `${s.kantTarget} ${t.points}` : s.game === 'hez' ? rounds(t, s.hezWins) : `${s.target} ${t.points}`);
 
@@ -84,49 +83,5 @@ export function Home({ t, settings, set, score, online, onFriends, onPlay, onRes
         {record.won + record.lost > 0 && <p className="record"><span>{t.record(record.won, record.lost)}</span><Tally n={record.won} /></p>}
       </div>
     </main>
-  );
-}
-
-export function SettingsSheet({ t, settings, set, onClose }: { t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; onClose: () => void }) {
-  const hez = settings.game === 'hez', kant = settings.game === 'kant';
-  const toggle = (key: 'hints' | 'oneTap' | 'lastCard' | 'firstFour' | 'joker', text: string) => (
-    <label>{text}<input type="checkbox" role="switch" checked={settings[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
-  );
-  return (
-    <Sheet label={t.settings} onClose={onClose} className="settings">
-      <header><h2>{t.settings}</h2><button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button></header>
-      <Choice label={t.level} value={settings.level} options={[['easy', t.easy], ['normal', t.normal], ['hard', t.hard]]} onChange={(level) => set({ level })} />
-      {kant ? <Choice label={t.target} value={settings.kantTarget} options={([3, 5, 7] as const).map((n) => [n, `${n} ${t.points}`])} onChange={(kantTarget) => set({ kantTarget })} /> : hez ? (
-        <>
-          <Choice label={t.hez.target} value={settings.hezWins} options={([1, 3, 5] as const).map((n) => [n, rounds(t, n)])} onChange={(hezWins) => set({ hezWins })} />
-          <Choice label={t.hez.start} value={settings.hezHand} options={([4, 5, 7] as const).map((n) => [n, `${n} ${t.cards}`])} onChange={(hezHand) => set({ hezHand })} />
-        </>
-      ) : <Choice label={t.target} value={settings.target} options={[[21, `21 ${t.points}`], [41, `41 ${t.points}`]]} onChange={(target) => set({ target })} />}
-      <fieldset className="decks">
-        <legend>{t.deck}</legend>
-        <div>
-          {(['maroc', 'classic'] as const).map((d) => (
-            <label key={d}>
-              <input type="radio" name="deck" checked={settings.deck === d} onChange={() => set({ deck: d })} />
-              <span><i dir="ltr">{['cups-12', 'coins-01', 'swords-04'].map((id) => <Face key={id} id={id} deck={d} />)}</i>{t[d]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="decks tables">
-        <legend>{t.table}</legend>
-        <div>
-          {(['zarbia', 'green'] as const).map((x) => (
-            <label key={x}>
-              <input type="radio" name="table" checked={settings.table === x} onChange={() => set({ table: x })} />
-              <span><i className={`swatch ${x}`} />{t.tables[x]}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="toggles"><legend>{t.comfort}</legend>{toggle('hints', kant ? t.kant.hints : hez ? t.hez.hints : t.hints)}{!kant && toggle('oneTap', t.oneTap)}</fieldset>
-      {!kant && <fieldset className="toggles"><legend>{t.tableRules}</legend>{hez ? toggle('joker', t.hez.joker) : <>{toggle('lastCard', t.optLast)}{toggle('firstFour', t.optFour)}</>}</fieldset>}
-      <button className="primary" onClick={onClose}>{t.done}</button>
-    </Sheet>
   );
 }

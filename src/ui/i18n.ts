@@ -3,7 +3,7 @@ export interface Section { title: string; text: string; ex: [string, string, str
 export type Lang = 'fr' | 'en' | 'ar';
 
 const fr = {
-  play: 'Jouer', resume: 'Reprendre la partie', newGame: 'Nouvelle partie', rules: 'Règles', close: 'Fermer',
+  play: 'Jouer', resume: 'Reprendre la partie', newGame: 'Nouvelle partie', rules: 'Règles', close: 'Fermer', back: 'Retour', look: 'Apparence', sound: 'Sons',
   players: 'Joueurs', duel: '1 contre 1', teams: '2 contre 2', level: 'Niveau',
   easy: 'Facile', normal: 'Moyen', hard: 'Difficile', target: 'Partie en', points: 'points',
   you: 'Vous', us: 'Nous', them: 'Eux', yourTurn: 'À vous de jouer', tapAgain: 'Touchez encore', swipe: 'Glissez une carte',
@@ -74,7 +74,7 @@ const fr = {
 export type Dict = typeof fr;
 
 const en: Dict = {
-  play: 'Play', resume: 'Resume game', newGame: 'New game', rules: 'Rules', close: 'Close',
+  play: 'Play', resume: 'Resume game', newGame: 'New game', rules: 'Rules', close: 'Close', back: 'Back', look: 'Look', sound: 'Sounds',
   players: 'Players', duel: '1 against 1', teams: '2 against 2', level: 'Level',
   easy: 'Easy', normal: 'Medium', hard: 'Hard', target: 'Play to', points: 'points',
   you: 'You', us: 'Us', them: 'Them', yourTurn: 'Your turn', tapAgain: 'Tap again', swipe: 'Swipe a card up',
@@ -144,7 +144,7 @@ const en: Dict = {
 };
 
 const ar: Dict = {
-  play: 'لعب', resume: 'كمّل اللعبة', newGame: 'لعبة جديدة', rules: 'القوانين', close: 'سد',
+  play: 'لعب', resume: 'كمّل اللعبة', newGame: 'لعبة جديدة', rules: 'القوانين', close: 'سد', back: 'رجوع', look: 'المنظر', sound: 'الصوت',
   players: 'اللاعبين', duel: 'واحد ضد واحد', teams: 'جوج ضد جوج', level: 'المستوى',
   easy: 'ساهل', normal: 'متوسط', hard: 'صعيب', target: 'اللعبة على', points: 'نقطة',
   you: 'نتا', us: 'حنا', them: 'هوما', yourTurn: 'النوبة ديالك', tapAgain: 'ورك مرة أخرى', swipe: 'جر كارطة للطابلة',

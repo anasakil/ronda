@@ -9,6 +9,7 @@ export const RulesIcon = icon('M9.2 9a2.9 2.9 0 1 1 4.3 2.5c-1 .6-1.5 1.2-1.5 2.
 export const SoundIcon = icon('M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11');
 export const MuteIcon = icon('M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5');
 export const ChevronIcon = icon('M6 9l6 6 6-6');
+export const BackIcon = icon('M20 12H5M11 5l-7 7 7 7');
 export const GearIcon = icon('M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5');
 export const PlusIcon = icon('M12 5v14M5 12h14');
 export const ShareIcon = icon('M4 12l16-8-6 16-3-7z');
