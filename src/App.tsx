@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import border from './assets/rug/border.webp';
+import field from './assets/rug/field.webp';
+import medallion from './assets/rug/medallion.webp';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { cleanCode, CODE_LENGTH, FACES } from './online/protocol';
 import { Deck } from './ui/CardView';
 import { loadDeck, useDeck } from './ui/deck';
@@ -23,6 +26,9 @@ loadDeck(loadSettings().deck, FAN_CARDS);
 
 const codeInLink = () => { const c = location.hash.slice(1); return c.length === CODE_LENGTH && cleanCode(c) === c.toUpperCase() ? c.toUpperCase() : ''; };
 const setHash = (code: string) => history.replaceState(null, '', code ? `#${code}` : location.pathname + location.search);
+
+/** Asked for at once, so the rug is there before the first deal. */
+const RUG = [field, medallion, border];
 
 /** Score of the match left unfinished, if any. */
 const savedScore = (game: Settings['game']): { seats: number; score: number[] } | null => {
@@ -53,6 +59,7 @@ export function App() {
   const o = useOnline(code, name, face, close);
   const set = (p: Partial<Settings>) => setSettings((s) => ({ ...s, ...p }));
 
+  useLayoutEffect(() => { document.documentElement.dataset.table = settings.table; if (settings.table === 'zarbia') RUG.forEach((src) => { new Image().src = src; }); }, [settings.table]);
   useEffect(() => {
     save('settings', settings);
     setSound(settings.sound);

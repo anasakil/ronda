@@ -113,6 +113,17 @@ export function SettingsSheet({ t, settings, set, onClose }: { t: Dict; settings
           ))}
         </div>
       </fieldset>
+      <fieldset className="decks tables">
+        <legend>{t.table}</legend>
+        <div>
+          {(['zarbia', 'green'] as const).map((x) => (
+            <label key={x}>
+              <input type="radio" name="table" checked={settings.table === x} onChange={() => set({ table: x })} />
+              <span><i className={`swatch ${x}`} />{t.tables[x]}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <fieldset className="toggles"><legend>{t.comfort}</legend>{toggle('hints', kant ? t.kant.hints : hez ? t.hez.hints : t.hints)}{!kant && toggle('oneTap', t.oneTap)}</fieldset>
       {!kant && <fieldset className="toggles"><legend>{t.tableRules}</legend>{hez ? toggle('joker', t.hez.joker) : <>{toggle('lastCard', t.optLast)}{toggle('firstFour', t.optFour)}</>}</fieldset>}
       <button className="primary" onClick={onClose}>{t.done}</button>

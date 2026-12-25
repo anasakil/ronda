@@ -12,7 +12,7 @@ const SUITS = {
   swords: ['swords', 'espadas', 'syouf', 'siouf'],
   clubs: ['clubs', 'bastos', 'zrawet', 'zrawt'],
 };
-const W = 400, H = 615, PAD = 14, PAPER = '#fffdf8';
+const W = 600, H = 922, PAD = 21, PAPER = '#fffdf8';
 
 const folder = process.argv[2];
 if (!folder) { console.error('Usage: npm run cards -- path/to/folder'); process.exit(1); }
@@ -38,7 +38,7 @@ try {
   for (const [id, file] of found) {
     const art = await sharp(file, { density: 300, limitInputPixels: false })
       .resize(W - PAD * 2, H - PAD * 2, { fit: 'contain', background: PAPER }).flatten({ background: PAPER }).toBuffer();
-    await sharp(art).extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, background: PAPER }).webp({ quality: 66 }).toFile(join(tmp, `${id}.webp`));
+    await sharp(art).extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, background: PAPER }).webp({ quality: 72 }).toFile(join(tmp, `${id}.webp`));
   }
   for (const id of found.keys()) await rename(join(tmp, `${id}.webp`), join(out, `${id}.webp`));
 } finally { await rm(tmp, { recursive: true, force: true }); }

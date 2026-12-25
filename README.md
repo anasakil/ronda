@@ -54,6 +54,10 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 
 `src/game/` and `src/ui/layout.ts` can be copied as they are. The parts to rewrite are the views, the sound (`sound.ts`), storage (`storage.ts`, use AsyncStorage) and card animation (Reanimated springs, with the values from `motion.ts`, fed by `layout()`).
 
+## The table
+
+The zarbia is an original design, woven by `scripts/make-rug.py`: a border cut in nine that fits any screen, a field that tiles, and a medallion. The green cloth is still there in the settings.
+
 ## Kant Copy rules used
 
 No written Moroccan rules were found, only that it is played 2 against 2. The game follows its French and English relatives (Kems, Kent, Carré-Coupé):
