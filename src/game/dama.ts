@@ -243,7 +243,7 @@ export function chooseDama(s: DamaState, level: Level, rng: Rng = Math.random, b
 }
 
 /** Times in ms, shared by the browser and the server. */
-export const DAMA_TIME = { step: 420, start: 1150, blow: 700 };
+export const DAMA_TIME = { step: 500, start: 1250, blow: 700 };
 export const damaShown = (s: DamaState) => (s.last ? s.last.path.length * DAMA_TIME.step + 160 : DAMA_TIME.blow);
 
 /** The same match seen from the other side of the board. */

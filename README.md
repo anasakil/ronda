@@ -51,7 +51,7 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/ui/GameRules.tsx` | The rules of a match: the step before playing, online, and in the settings. |
 | `src/online/watch.ts` | What a visitor may see. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
-| `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. Cards use springs, dama caps glide for a given time. |
+| `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. Cards use springs, dama caps glide for a given time: several jumps are one movement, a late frame slows it instead of making it jump. |
 | `src/ui/think.ts` | The dama computer player, in its own thread so that no frame is lost. |
 | `src/ui/useGame.ts` | Match flow and timing. |
 | `src/ui/Table.tsx` | Table, swipe and tap controls. |

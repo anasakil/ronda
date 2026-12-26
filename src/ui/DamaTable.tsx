@@ -54,12 +54,13 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   useEffect(() => { if (!note) return; const id = setTimeout(() => setNote(''), 1700); return () => clearTimeout(id); }, [note]);
 
   /** Taps or drops on a square: the whole run when there is no doubt, else one jump at a time. */
-  const aim = (id: string, path: number[], square: number): boolean => {
+  const walked = useRef(0);
+  const aim = (id: string, path: number[], square: number, carried = false): boolean => {
     const mine = moves.filter((r) => r.from === where.get(id) && starts(r, path) && r.path.includes(square, path.length));
     if (!mine.length) return false;
     const exact = mine.filter((r) => r.path.at(-1) === square);
     const run = exact[0] ?? (mine.length === 1 ? mine[0] : null);
-    if (run) { setSel(null); g.move({ t: 'move', from: run.from, path: run.path }); return true; }
+    if (run) { walked.current = carried ? run.path.length : path.length; setSel(null); g.move({ t: 'move', from: run.from, path: run.path }); return true; }
     setSel({ id, path: mine[0].path.slice(0, mine[0].path.indexOf(square, path.length) + 1) });
     return true;
   };
@@ -76,7 +77,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
     const square = squareAt(), home = where.get(id);
     drop.current = null;
     setNote('');
-    if (square >= 0 && square !== home) { if (!aim(id, [], square)) setSel(moves.some((r) => r.from === home) ? { id, path: [] } : null); return; }
+    if (square >= 0 && square !== home) { if (!aim(id, [], square, true)) setSel(moves.some((r) => r.from === home) ? { id, path: [] } : null); return; }
     if (!moves.some((r) => r.from === home)) {
       setSel(null); setNote(mustTake ? t.dama.mustTake : t.dama.stuck);
       if (!calm()) elements.current.get(id)?.firstElementChild?.parentElement?.querySelectorAll('img').forEach((el) => el.animate([0, -5, 5, -3, 3, 0].map((x) => ({ translate: `${x}px 0` })), { duration: 280 }));
@@ -85,6 +86,9 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
     setSel(sel?.id === id && !sel.path.length ? null : { id, path: [] });
   };
   const { dragId, handlers } = useHand({ mover, board: ref, dropLine: myTurn ? Infinity : null, myTurn, locked: !myTurn, oneTap: true, play: pick });
+
+  // Where it may go is shown as soon as a cap leaves its square under the finger.
+  useEffect(() => { if (dragId && moves.some((r) => r.from === where.get(dragId))) setSel({ id: dragId, path: [] }); }, [dragId]);
 
   const places = useMemo(() => {
     if (!lay) return null;
@@ -99,12 +103,8 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
 
   // Every move is shown jump by jump, and each cap that is taken leaves when it has been jumped.
   const size = useRef(''), shown = useRef(0), before = useRef(caps);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   useLayoutEffect(() => {
     if (!places || !lay) return;
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
     const fresh = shown.current !== view.key, jump = size.current !== `${w}x${h}` || (fresh && view.motion === 'still');
     const old = before.current;
     size.current = `${w}x${h}`; shown.current = view.key; before.current = caps;
@@ -118,26 +118,30 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
     }
     const last = fresh && !jump && view.motion === 'move' ? game.last : null;
     const runner = last && caps[last.path.at(-1)!]?.id;
+    // What our own finger, or an earlier tap, has already shown is not shown again.
+    const from = last && last.path.length > walked.current ? walked.current : last ? last.path.length - 1 : 0;
+    const carried = !!last && walked.current >= last.path.length;
+    if (last) walked.current = 0;
+    const { step } = DAMA_TIME;
     for (const id of IDS) {
       if (id === runner) continue;
       const i = last ? last.taken.findIndex((s) => old[s]?.id === id) : -1;
-      mover.send(id, i >= 0 ? { ...places[id], delay: (i + 0.6) * DAMA_TIME.step } : places[id], { jump, raise: i >= 0 ? 0.35 : 0, ms: 520 });
+      mover.send(id, i >= 0 ? { ...places[id], delay: carried ? 60 + i * 90 : Math.max(0, i - from + 0.62) * step } : places[id], { jump, raise: i >= 0 ? 0.4 : 0, ms: 620 });
     }
-    // A dame that crosses the board gets a little more time.
-    const far = last ? Math.min(140, Math.abs((last.from >> 3) - (last.path[0] >> 3)) * 24) : 0;
-    if (last && runner) last.path.forEach((s, i) => {
-      const p = places[runner], end = i === last.path.length - 1;
-      const go = () => mover.send(runner, { ...p, ...lay.spot(s), face: end ? p.face : !!old[last.from]?.dame }, { raise: last.taken.length ? 0.26 : 0.07, ms: DAMA_TIME.step + (last.taken.length ? 0 : far) });
-      if (i) timers.current.push(window.setTimeout(go, i * DAMA_TIME.step)); else go();
-    });
+    if (last && runner) {
+      const stops = last.path.slice(from).map(lay.spot), n = stops.length;
+      // A dame that crosses the board gets a little more time.
+      const far = Math.min(140, Math.abs((last.from >> 3) - (last.path[0] >> 3)) * 24);
+      mover.send(runner, places[runner], carried ? { ms: 240 } : { raise: last.taken.length ? 0.28 : 0.1, ms: n * step + (last.taken.length ? 0 : far), via: stops.slice(0, -1) });
+    }
   }, [view.key, game, lay]);
   // The chosen cap is lifted a little.
   const lifted = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (!places || !lay) return;
     const old = lifted.current;
-    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old], { ms: 160 });
-    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.12 }, { ms: sel.path.length ? DAMA_TIME.step : 160 });
+    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old], { ms: 200 });
+    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.12 }, { ms: sel.path.length ? DAMA_TIME.step : 200, raise: sel.path.length ? 0.2 : 0 });
     lifted.current = sel?.id ?? null;
   }, [sel, places]);
 
@@ -180,7 +184,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
                   style={{ width: lay.sq * 0.84, height: lay.sq * 0.84, zIndex: dragId === id ? 250 : view.motion === 'move' && game.last && s === game.last.path.at(-1) ? 60 : places![id].z }}
                   {...(mine ? { role: 'button', tabIndex: myTurn ? 0 : -1, 'aria-label': `${caps[s]!.dame ? t.dama.dame : t.dama.man} ${'abcdefgh'[s & 7]}${8 - (s >> 3)}`, 'aria-pressed': sel?.id === id, 'aria-disabled': !myTurn } : { 'aria-hidden': true })}
                   {...handlers(id, mine)} onKeyDown={(e) => { if (mine && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); drop.current = null; pick(id); } }}>
-                  <CapFace side={side} dame={false} className="man" /><CapFace side={side} dame className="king" />
+                  <i className="shade" /><CapFace side={side} dame={false} className="man" /><CapFace side={side} dame className="king" />
                 </div>
               );
             })}
