@@ -30,7 +30,7 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 - A private key in the browser gives a player their chair back after a refresh or a lost connection.
 - 25 seconds per turn, then the computer plays that card. It also plays for empty chairs and absent players.
 - Anyone else with the link, or who chooses "Watch", is a visitor (up to 40 per table). Visitors never receive a hand, a hidden card or a secret sign, and their messages are ignored.
-- **Tournament:** 2 to 16 players, 1 against 1, for Dama, Ronda and Hez 2. One Durable Object (`Cup`) holds the board and opens a table for each match. Players who are out, or waiting, can watch any live match. Codes start with `T`. Whoever does not come within 60 seconds loses the match.
+- **Tournament**, 1 against 1, for Dama, Ronda and Hez 2. **Playoff:** 2 to 16 players, drawn as a tree; with an odd number one player goes straight to the next round, never the same one twice. **Botola:** 2 to 8 players, everybody meets everybody, 3 points for a win; equal points are settled by the matches among those players, then the score difference. One Durable Object (`Cup`) holds the board and opens a table for each match. Players who are out, or waiting, can watch any live match. Codes start with `T`. Whoever does not come within 60 seconds loses the match.
 - 45 seconds per turn in dama.
 - A table is deleted after 30 minutes with nobody connected.
 - "Play with friends" is hidden when the page is hosted without this server, for example as a plain static site.
@@ -47,6 +47,8 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/game/dama.ts` | Dama: rules and computer player. |
 | `src/ui/DamaTable.tsx`, `useDama.ts`, `damaLayout.ts`, `capArt.tsx` | Dama on screen. |
 | `src/ui/Cup.tsx`, `useCup.ts`, `src/online/cup.ts`, `worker/cup.ts` | Tournament: page, connection, messages, board. |
+| `src/ui/Plan.tsx` | The playoff drawing. |
+| `src/ui/GameRules.tsx` | The rules of a match: the step before playing, online, and in the settings. |
 | `src/online/watch.ts` | What a visitor may see. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
 | `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |

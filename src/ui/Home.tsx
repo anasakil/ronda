@@ -33,15 +33,7 @@ export const FAN_CARDS = [...new Set([...FAN, ...HEZ_FAN, ...KANT_FAN])];
 export const gameNames = (t: Dict): [Settings['game'], string][] => [['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name], ['dama', t.dama.name]];
 export const rounds = (t: Dict, n: number) => (n === 1 ? t.hez.oneRound : t.hez.rounds(n));
 /** One line that says what will be played. */
-export const gameLine = (t: Dict, s: Settings) => (s.game === 'kant' ? `${s.kantTarget} ${t.points}` : s.game === 'hez' ? rounds(t, s.hezWins) : s.game === 'dama' ? `${rounds(t, s.damaWins)}, ${t.duel}` : `${s.target} ${t.points}`);
-
-export function PlayersChoice({ t, settings, set }: { t: Dict; settings: Settings; set: (p: Partial<Settings>) => void }) {
-  if (settings.game === 'kant') return <p className="always">{t.kant.always}</p>;
-  if (settings.game === 'dama') return <Choice label={t.dama.target} value={settings.damaWins} options={([1, 2, 3] as const).map((n) => [n, rounds(t, n)])} onChange={(damaWins) => set({ damaWins })} />;
-  return settings.game === 'hez'
-    ? <Choice label={t.players} value={settings.hezSeats} options={([2, 3, 4] as const).map((n) => [n, t.hez.players(n)])} onChange={(hezSeats) => set({ hezSeats })} />
-    : <Choice label={t.players} value={settings.seats} options={[[2, t.duel], [4, t.teams]]} onChange={(seats) => set({ seats })} />;
-}
+export const gameLine = (t: Dict, s: Settings) => (s.game === 'kant' ? `${s.kantTarget} ${t.points}` : s.game === 'hez' ? rounds(t, s.hezWins) : s.game === 'dama' ? `${rounds(t, s.damaWins)}, ${s.nfakh ? t.dama.nfakh : t.dama.mustLong}` : `${s.target} ${t.points}`);
 
 export function Home({ t, settings, set, score, online, onFriends, onPlay, onResume, onRules, onSettings }: {
   t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; score: { seats: number; score: number[] } | null; online: boolean | null; onFriends: () => void;
@@ -75,13 +67,12 @@ export function Home({ t, settings, set, score, online, onFriends, onPlay, onRes
             <b dir="ltr">{score.score.map((n, i) => <span key={i}>{i > 0 && <i>–</i>}{n}</span>)}</b>
           </button>
         )}
-        <PlayersChoice t={t} settings={settings} set={set} />
         <div className="actions">
           <button className="primary" onClick={onPlay}>{score ? t.newGame : t.play}</button>
           {online !== false && <button className="secondary friends-open" disabled={online === null} onClick={onFriends}><ChatIcon />{t.on.friends}</button>}
         </div>
         <button className="tune" onClick={onSettings}>
-          <GearIcon /><b>{t.settings}</b><span>{t[settings.level]}, {gameLine(t, settings)}</span>
+          <GearIcon /><b>{t.settings}</b><span>{gameLine(t, settings)}</span>
         </button>
         {record.won + record.lost > 0 && <p className="record"><span>{t.record(record.won, record.lost)}</span><Tally n={record.won} /></p>}
       </div>

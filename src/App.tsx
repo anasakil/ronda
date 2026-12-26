@@ -10,6 +10,7 @@ import { DICTS } from './ui/i18n';
 import { FAN_CARDS, Home } from './ui/Home';
 import { SettingsPage } from './ui/Settings';
 import { Star } from './ui/icons';
+import { Prepare } from './ui/GameRules';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
 import { damaConfig, hezConfig, kantConfig, load, loadSettings, save, type Saved, type Settings } from './ui/storage';
@@ -57,6 +58,7 @@ export function App() {
   const [face, setFace] = useState(() => { const f = load<number>('face', -1); if (f >= 0) return f; const any = Math.floor(Math.random() * FACES); save('face', any); return any; });
   const [invite, setInvite] = useState('');
   const [friends, setFriends] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [watch, setWatch] = useState(false);
@@ -114,7 +116,7 @@ export function App() {
     if (isCupCode(c)) { save('cup', c); seen.current = ''; setCupCode(c); } else { save('table', c); setCode(c); }
   };
   const hez = settings.game === 'hez';
-  const play = () => { unlockSound(); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const play = () => { unlockSound(); setPreparing(false); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
   const common = { t, lang: settings.lang, sound: settings.sound, hints: settings.hints, oneTap: settings.oneTap, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   const watching = !!o.table?.watching;
@@ -162,10 +164,11 @@ export function App() {
         <SettingsPage t={t} settings={settings} set={set} onBack={() => history.back()} />
       ) : (
         <Home t={t} settings={settings} set={set} score={savedScore(settings.game)} onSettings={() => { history.pushState({ settings: true }, ''); setTuning(true); }} online={online} onFriends={() => setFriends(true)}
-          onPlay={play} onResume={() => { unlockSound(); if (settings.game === 'dama') d.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
+          onPlay={() => setPreparing(true)} onResume={() => { unlockSound(); if (settings.game === 'dama') d.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
       )}
       {code && o.table?.status === 'play' && <Watchers online={o} t={t} />}
       {code && watching && next && next !== code && o.table && <p className="your-match" role="alert"><span>{t.cup.ready}</span><button onClick={() => enter(next)}>{t.cup.play}</button></p>}
+      {preparing && <Prepare t={t} settings={settings} set={set} onStart={play} onClose={() => setPreparing(false)} />}
       {friends && !code && !cupCode && (
         <Friends t={t} settings={settings} set={set} name={name} face={face} onFace={(f) => { setFace(f); save('face', f); }} invite={invite} onJoin={join} onName={(n) => { setName(n); save('name', n); }}
           onClose={() => { setFriends(false); if (invite) { setInvite(''); setHash(''); } }} />

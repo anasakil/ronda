@@ -10,6 +10,7 @@ import { isDama, moveDama, type DamaMove } from '../game/dama';
 import { damaAfter, damaSound, freshDama, type DamaMatch, type DamaView } from './useDama';
 import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
+import type { CupKind } from '../online/cup';
 import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
 import { playSound } from './sound';
 import { drawnIn, freshHez, hezSound, type HezMatch, type HezView } from './useHez';
@@ -33,8 +34,8 @@ export async function serverReady(): Promise<boolean> {
   } catch { return false; }
 }
 /** Opens a table, or a tournament. */
-export async function createTable(s: Settings, cup = false): Promise<string> {
-  const r = await fetch(cup ? './api/cups' : './api/tables', { method: 'POST', body: JSON.stringify({ ...configOf(s, cup), level: s.level }) });
+export async function createTable(s: Settings, cup: CupKind | null = null): Promise<string> {
+  const r = await fetch(cup ? './api/cups' : './api/tables', { method: 'POST', body: JSON.stringify({ ...configOf(s, !!cup), kind: cup ?? undefined, level: s.level }) });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()) as { code: string }).code;
 }

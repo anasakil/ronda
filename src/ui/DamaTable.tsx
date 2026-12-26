@@ -189,7 +189,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
                 {config.wins > 1 && <Wins n={game.wins[seat]} of={config.wins} label={t.hez.wins} />}
               </SeatFace>
             ))}
-            <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(lay.status), maxWidth: lay.statusWidth }} dir="auto" role="status">{status}</span>
+            <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(config.nfakh || w > h ? lay.status : { ...lay.status, x: w / 2 + 12 }), maxWidth: lay.statusWidth }} dir="auto" role="status">{status}</span>
             {config.nfakh && !watching && <button className={`blow ${hints && myTurn && game.missed.length ? 'now' : ''}`} style={at(lay.blow)} disabled={!myTurn} dir="auto" onClick={blow}>{t.dama.blow}</button>}
             {online && !watching && <Talk online={online} t={t} x={lay.seats[0].x} y={lay.seats[0].y - lay.avatar / 2} skip={['darba', 'hez']} />}
 

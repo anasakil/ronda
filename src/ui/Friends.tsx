@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react';
 import { cleanCode, cleanName, CODE_LENGTH, FACES } from '../online/protocol';
 import { Avatar } from './Avatar';
-import { CloseIcon, CopyIcon, EyeIcon, HomeIcon, PlusIcon, ShareIcon, SwapIcon } from './icons';
+import { BackIcon, CloseIcon, CopyIcon, EyeIcon, HomeIcon, PlusIcon, ShareIcon, SwapIcon } from './icons';
 import type { Dict } from './i18n';
 import { isKantConfig } from '../game/kant';
 import { isHezConfig } from '../game/hez';
 import { isDamaConfig } from '../game/dama';
-import { isCupCode } from '../online/cup';
-import { Choice, gameLine, gameNames, PlayersChoice } from './Home';
+import { isCupCode, type CupKind } from '../online/cup';
+import { GameRules, RuleChips } from './GameRules';
+import { Choice, gameNames } from './Home';
 import { EndActions } from './parts';
 import { Sheet } from './Sheet';
 import type { Settings } from './storage';
@@ -19,7 +20,8 @@ export function Friends({ t, settings, set, name, face, onFace, invite, onName, 
 }) {
   const [draft, setDraft] = useState(name);
   const [code, setCode] = useState(invite);
-  const [cup, setCup] = useState(false);
+  const [cup, setCup] = useState<CupKind | null>(null);
+  const [step, setStep] = useState<'who' | 'rules'>('who');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const ok = cleanName(draft).length > 0;
@@ -33,9 +35,21 @@ export function Friends({ t, settings, set, name, face, onFace, invite, onName, 
     try { const c = await createTable(settings, cup); keep(); onJoin(c); } catch { setError(cup ? t.cup.failed : t.on.openFailed); setBusy(false); }
   };
   const join = (watch: boolean) => { if (named() && code.length === CODE_LENGTH) { keep(); onJoin(code, watch); } };
-  const several = cup && settings.game === 'kant';
+  const several = cup !== null && settings.game === 'kant';
+  if (step === 'rules') return (
+    <Sheet key="rules" label={t.matchRules} onClose={onClose} className="friends prep">
+      <header>
+        <button className="icon back-step" onClick={() => setStep('who')} aria-label={t.back}><BackIcon /></button>
+        <h2>{gameNames(t).find(([g]) => g === settings.game)![1]}<small>{t.matchRules}</small></h2>
+        <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
+      </header>
+      <GameRules t={t} settings={settings} set={set} cup={cup !== null} />
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="primary" disabled={busy} onClick={open}>{busy ? t.on.opening : cup === 'botola' ? t.cup.createBotola : cup ? t.cup.create : t.on.create}</button>
+    </Sheet>
+  );
   return (
-    <Sheet label={t.on.friends} onClose={onClose} className="friends">
+    <Sheet key="who" label={t.on.friends} onClose={onClose} className="friends">
       <header>
         <h2>{invite ? t.on.invited : t.on.friends}</h2>
         <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
@@ -52,12 +66,11 @@ export function Friends({ t, settings, set, name, face, onFace, invite, onName, 
       {!invite && (
         <>
           <div className="pick">
-            <Choice label={t.cup.name} value={cup ? 1 : 0} options={[[0, t.cup.one], [1, t.cup.name]]} onChange={(v) => { setCup(v === 1); if (v === 1 && settings.game === 'kant') set({ game: 'dama' }); }} />
+            <Choice label={t.cup.name} value={cup ?? 'one'} options={[['one', t.cup.one], ['playoff', t.cup.playoff], ['botola', t.cup.botola]]} onChange={(v) => { setCup(v === 'one' ? null : v); if (v !== 'one' && settings.game === 'kant') set({ game: 'dama' }); }} />
             <Choice label={t.game} value={settings.game} options={gameNames(t).filter(([g]) => !cup || g !== 'kant')} onChange={(game) => set({ game })} />
-            {!cup && <PlayersChoice t={t} settings={settings} set={set} />}
           </div>
-          <button className="primary" disabled={busy || several} onClick={open}>{busy ? t.on.opening : cup ? t.cup.create : t.on.create}</button>
-          <p className="hint">{cup ? t.cup.hint : gameLine(t, settings)}</p>
+          <button className="primary" disabled={!!several} onClick={() => { if (named()) { keep(); setStep('rules'); } }}>{t.next}</button>
+          {cup && <p className="hint">{cup === 'botola' ? t.cup.botolaHint : t.cup.hint}</p>}
           <p className="or"><span>{t.on.or}</span></p>
         </>
       )}
@@ -119,6 +132,7 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
     <main className="lobby">
       <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{table.cup ? t.cup.name : watching ? t.watch.open : t.on.table}</h1><span className="which">{dama ? t.dama.name : kant ? t.kant.name : hez ? t.hez.name : t.ronda}</span></header>
       {table.cup ? (table.walkover !== null && <><p className="cup-note" role="status">{t.cup.walkover(table.chairs[table.walkover].name)}</p><EndActions online={o} over t={t} onNext={o.leave} onAgain={o.leave} onHome={o.leave} /></>) : <Ticket t={t} code={table.code} label={t.on.code} text={dama ? t.dama.invite : kant ? t.kant.invite : hez ? t.hez.invite : t.on.inviteText} />}
+      <RuleChips t={t} config={config} />
       {!each && config.seats === 4 ? (
         <div className="teams">
           {[0, 1].map((team) => <section key={team}><h2>{watching ? '' : table.chairs[0].at % 2 === team ? t.us : t.them}</h2><ul>{[team, team + 2].map(chair)}</ul></section>)}
@@ -128,7 +142,7 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
         {table.cup ? table.walkover === null && <p className="wait-note" role="status">{watching ? t.watch.waiting : t.cup.waitOther}</p>
           : watching && people < config.seats ? <button className="primary" onClick={() => o.send({ t: 'sit', at: 0 })}>{t.watch.sit}</button>
           : host ? <button className="primary" onClick={() => o.send({ t: 'start' })}>{t.on.start}</button> : <p className="wait-note" role="status">{t.on.waitHost}</p>}
-        <p className="hint">{people < config.seats ? t.on.fill : hez || dama ? (config.wins === 1 ? t.hez.oneRound : t.hez.rounds(config.wins)) : `${(config as { target: number }).target} ${t.points}`}</p>
+        {people < config.seats && !table.cup && <p className="hint">{t.on.fill}</p>}
       </div>
       {!o.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
     </main>

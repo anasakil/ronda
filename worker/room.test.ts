@@ -9,8 +9,8 @@ import { fillHez, prepareHez } from '../src/online/hezView';
 import type { GameState } from '../src/game/engine';
 import { chooseDama, isDama, moveDama, type DamaState } from '../src/game/dama';
 import type { AnyConfig, AnyGame } from '../src/online/protocol';
-import { CUP_MAX, myMatch, type FromCup } from '../src/online/cup';
-import { CupRoom, seedOrder } from './cup';
+import { botola, CUP_MAX, myMatch, places, playoff, reachable, standings, type FromCup } from '../src/online/cup';
+import { CupRoom } from './cup';
 import { LIMIT, Room } from './room';
 
 function table(seats: 2 | 4, humans: number) {
@@ -299,9 +299,48 @@ describe('visitors', () => {
 });
 
 describe('tournament', () => {
-  it('spreads the best places', () => { expect(seedOrder(8)).toEqual([0, 7, 3, 4, 1, 6, 2, 5]); });
+  it('with an odd number one goes straight through, never the same one twice', () => {
+    for (let n = 2; n <= CUP_MAX.playoff; n++) {
+      expect(places(n).filter(Boolean).length).toBe(n);
+      const rounds = playoff(Array.from({ length: n }, (_, i) => i)), rests = Array(n).fill(0);
+      let left = n;
+      const below = (r: number, i: number): number[] => (r < 0 ? [] : r === 0 ? rounds[0][i].p.filter((p) => p !== null) as number[] : [...below(r - 1, i * 2), ...below(r - 1, i * 2 + 1)]);
+      rounds.forEach((ms, r) => {
+        const sides = ms.map((_, i) => [0, 1].filter((k) => reachable(rounds, r, i, k)).length);
+        expect([sides.filter((x) => x === 2).length, sides.filter((x) => x === 1).length]).toEqual([Math.floor(left / 2), left % 2]);
+        sides.forEach((x, i) => { if (x === 1) below(r, i).forEach((p) => rests[p]++); });
+        left = Math.ceil(left / 2);
+      });
+      expect(Math.max(...rests)).toBeLessThanOrEqual(1);
+    }
+  });
+  it('botola: everybody meets everybody once, nobody plays two matches at the same time', () => {
+    for (let n = 2; n <= CUP_MAX.botola; n++) {
+      const on = new Set<string>(), cup = new CupRoom(CupRoom.create('TABCD', { game: 'dama', seats: 2, wins: 1, nfakh: true }, 'normal', 'botola'), () => {}, () => [...on]);
+      for (let i = 0; i <= CUP_MAX.botola; i++) if (i < n || n === CUP_MAX.botola) { on.add(`p${i}`); cup.hello(`p${i}`, `N${i}`, 0, false); }
+      expect(cup.s.players.length).toBe(n);
+      cup.message('p0', { t: 'start' }, { name: '', face: 0 });
+      const pairs = new Set<string>();
+      let k = 0;
+      while (cup.s.status === 'play') {
+        for (const m of cup.waiting()) { m.table = `X${k++}`; pairs.add([...m.p].sort().join()); }
+        const live = cup.s.rounds.flat().filter((m) => m.table && m.winner === null), who = live.flatMap((m) => m.p);
+        expect(new Set(who).size).toBe(who.length);
+        const m = live[k % live.length];
+        cup.result(m.table!, [2, 1], 0);
+      }
+      expect([pairs.size, k]).toEqual([(n * (n - 1)) / 2, (n * (n - 1)) / 2]);
+      const rows = standings(cup.s.rounds, n);
+      expect(rows.every((r) => r.played === n - 1)).toBe(true);
+      expect(cup.s.champion).toBe(rows[0].player);
+    }
+  });
+  it('equal points: the match between them decides first', () => {
+    const [day] = botola([0, 1]), m = (a: number, b: number, w: number, s: [number, number]) => ({ ...day[0], p: [a, b] as [number, number], winner: w, score: s });
+    expect(standings([[m(0, 1, 0, [2, 1]), m(1, 2, 1, [2, 0]), m(1, 3, 1, [2, 0]), m(0, 2, 0, [2, 1]), m(0, 3, 3, [0, 2]), m(2, 3, 2, [2, 0])]], 4).map((r) => r.player)).toEqual([0, 1, 2, 3]);
+  });
   it('every number of players gives one champion, with a table for every match', () => {
-    for (let n = 2; n <= CUP_MAX; n++) {
+    for (let n = 2; n <= CUP_MAX.playoff; n++) {
       const on = new Set<string>(), last: Record<string, FromCup> = {};
       const cup = new CupRoom(CupRoom.create('TABCD', { game: 'dama', seats: 2, wins: 1, nfakh: true }, 'normal'), (t, m) => { last[t] = m; }, () => [...on]);
       for (let i = 0; i < n; i++) { on.add(`p${i}`); cup.hello(`p${i}`, `Nom ${i}`, i % 5, false); }

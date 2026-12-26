@@ -4,7 +4,7 @@ import { cleanHezConfig } from '../src/game/hez';
 import { cleanKantConfig } from '../src/game/kant';
 import { cleanCode, CODE_LENGTH, CODE_LETTERS, type AnyConfig, type ToClient, type ToServer } from '../src/online/protocol';
 import { cleanDamaConfig } from '../src/game/dama';
-import { isCupCode, type FromCup, type ToCup } from '../src/online/cup';
+import { isCupCode, type CupKind, type FromCup, type ToCup } from '../src/online/cup';
 import { CupRoom, type CupState } from './cup';
 import { Room, type Guest, type News, type RoomState } from './room';
 
@@ -35,7 +35,7 @@ export default {
       const level: Level = body.level === 'easy' || body.level === 'hard' ? body.level : 'normal';
       for (let i = 0; i < 5; i++) {
         const code = newCode(cup);
-        if (cup ? await env.CUPS.get(env.CUPS.idFromName(code)).open(code, config, level) : await env.TABLES.get(env.TABLES.idFromName(code)).open(code, config, level)) return Response.json({ code });
+        if (cup ? await env.CUPS.get(env.CUPS.idFromName(code)).open(code, config, level, body.kind === 'botola' ? 'botola' : 'playoff') : await env.TABLES.get(env.TABLES.idFromName(code)).open(code, config, level)) return Response.json({ code });
       }
       return new Response('Busy', { status: 503 });
     }
@@ -179,9 +179,9 @@ export class Cup extends DurableObject<Env> {
     } finally { this.busy = false; }
   }
 
-  async open(code: string, config: AnyConfig, level: Level): Promise<boolean> {
+  async open(code: string, config: AnyConfig, level: Level, kind: CupKind): Promise<boolean> {
     if (this.cup) return false;
-    this.cup = this.wrap(CupRoom.create(code, config, level));
+    this.cup = this.wrap(CupRoom.create(code, config, level, kind));
     await this.save();
     return true;
   }
