@@ -133,7 +133,7 @@ def save(name, rgb, mask=None, quality=80, size=None):
 
 
 b, inside = border()
-save('border', weave(b, 1), inside, 78)
+save('border', (weave(b, 1) * .82).astype(np.uint8), inside, 78)  # darkened here, a CSS filter costs frames
 save('field', weave(field(), 2, True), None, 62)
 m = medallion()
 save('medallion', weave(m, 3), m >= 0, 74, (1040, 1040))

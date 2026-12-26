@@ -51,7 +51,8 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/ui/GameRules.tsx` | The rules of a match: the step before playing, online, and in the settings. |
 | `src/online/watch.ts` | What a visitor may see. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
-| `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |
+| `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. Cards use springs, dama caps glide for a given time. |
+| `src/ui/think.ts` | The dama computer player, in its own thread so that no frame is lost. |
 | `src/ui/useGame.ts` | Match flow and timing. |
 | `src/ui/Table.tsx` | Table, swipe and tap controls. |
 | `src/ui/` | Screens, text (`i18n.ts`), sound, saved game. |
@@ -132,3 +133,4 @@ Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama ap
 - Two inks with one meaning each: **ivory** is the action to take, **saffron** is what is chosen or whose turn it is. Red is for live matches, Copy and Nfakh. Each game has its own colour, on its tile only.
 - Every panel is a `Sheet`: from the bottom edge on a phone, centred on a wide screen, title and buttons always in view. Choices are lines (`Choice`, `Toggle`, `Pick` in `controls.tsx`).
 - Reem Kufi is kept for game names, scores and codes. Everything else is Readex Pro.
+- Repeating animations change opacity or transform only. No `filter` and no animated `box-shadow` on the table: they are drawn again at every frame.

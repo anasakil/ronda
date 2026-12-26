@@ -23,7 +23,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   const view = g.view!;
   const { game } = view, { config, board: caps } = game;
   const [ref, { w, h }] = useSize();
-  const [mover] = useState(() => new Mover(calm));
+  const [mover] = useState(() => new Mover(calm, 340));
   useEffect(() => () => mover.stop(), [mover]);
   const lay = useMemo(() => (w ? damaLayout(w, h) : null), [w, h]);
 
@@ -112,7 +112,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
       IDS.forEach((id, i) => {
         const p = places[id], seat = sideOf(id);
         mover.send(id, { ...lay.seats[seat], rot: 0, scale: 0.2, face: false, z: 20, delay: 0 }, { jump: true });
-        mover.send(id, { ...p, delay: 40 + (i % 12) * 26 }, { raise: 0.2 });
+        mover.send(id, { ...p, delay: 40 + (i % 12) * 34 }, { raise: 0.2, ms: 620 });
       });
       return;
     }
@@ -121,11 +121,13 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
     for (const id of IDS) {
       if (id === runner) continue;
       const i = last ? last.taken.findIndex((s) => old[s]?.id === id) : -1;
-      mover.send(id, i >= 0 ? { ...places[id], delay: i * DAMA_TIME.step + 150 } : places[id], { jump, raise: i >= 0 ? 0.35 : 0 });
+      mover.send(id, i >= 0 ? { ...places[id], delay: (i + 0.6) * DAMA_TIME.step } : places[id], { jump, raise: i >= 0 ? 0.35 : 0, ms: 520 });
     }
+    // A dame that crosses the board gets a little more time.
+    const far = last ? Math.min(140, Math.abs((last.from >> 3) - (last.path[0] >> 3)) * 24) : 0;
     if (last && runner) last.path.forEach((s, i) => {
       const p = places[runner], end = i === last.path.length - 1;
-      const go = () => mover.send(runner, { ...p, ...lay.spot(s), face: end ? p.face : !!old[last.from]?.dame }, { raise: last.taken.length ? 0.3 : 0.08 });
+      const go = () => mover.send(runner, { ...p, ...lay.spot(s), face: end ? p.face : !!old[last.from]?.dame }, { raise: last.taken.length ? 0.26 : 0.07, ms: DAMA_TIME.step + (last.taken.length ? 0 : far) });
       if (i) timers.current.push(window.setTimeout(go, i * DAMA_TIME.step)); else go();
     });
   }, [view.key, game, lay]);
@@ -134,8 +136,8 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   useLayoutEffect(() => {
     if (!places || !lay) return;
     const old = lifted.current;
-    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old]);
-    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.14 });
+    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old], { ms: 160 });
+    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.12 }, { ms: sel.path.length ? DAMA_TIME.step : 160 });
     lifted.current = sel?.id ?? null;
   }, [sel, places]);
 

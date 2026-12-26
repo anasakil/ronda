@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Level } from '../game/ai';
-import { chooseDama, DAMA_TIME, damaShown, moveDama, newDama, nextDamaRound, type DamaConfig, type DamaMove, type DamaState } from '../game/dama';
+import { DAMA_TIME, damaShown, moveDama, newDama, nextDamaRound, type DamaConfig, type DamaMove, type DamaState } from '../game/dama';
+import { think } from './think';
 import { playSound } from './sound';
 import { load, save, type Record_ } from './storage';
 
@@ -23,7 +24,7 @@ export const damaAfter = (v: DamaView, game: DamaState, m: DamaMove, seat: numbe
 export function damaSound(m: DamaMove, game: DamaState) {
   if (m.t === 'blow') return playSound('big');
   const n = game.last?.path.length ?? 1;
-  for (let i = 0; i < n; i++) setTimeout(() => playSound(game.last?.taken.length ? 'clack' : 'cap'), i * DAMA_TIME.step + 90);
+  for (let i = 0; i < n; i++) setTimeout(() => playSound(game.last?.taken.length ? 'clack' : 'cap'), (i + 0.82) * DAMA_TIME.step);
 }
 
 export function useDama(paused: boolean) {
@@ -56,10 +57,13 @@ export function useDama(paused: boolean) {
     return () => clearTimeout(timer);
   }, [view?.game]);
 
+  // The computer thinks away from the screen, while our own move is still gliding.
   useEffect(() => {
     if (!view || paused || view.game.phase !== 'play' || view.game.turn === 0) return;
-    const timer = setTimeout(() => apply(view, chooseDama(view.game, view.level, Math.random, 20000)), 480 + view.hold);
-    return () => clearTimeout(timer);
+    let left = false, timer = 0;
+    const ready = performance.now() + 420 + view.hold;
+    void think(view.game, view.level).then((m) => { if (!left) timer = window.setTimeout(() => apply(view, m), Math.max(0, ready - performance.now())); });
+    return () => { left = true; clearTimeout(timer); };
   }, [view, paused]);
 
   return { view, start, resume, leave, goNextRound, move };

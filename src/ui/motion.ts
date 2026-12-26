@@ -18,6 +18,8 @@ interface Body {
   raise: number;
   held: boolean;
   shown: boolean | null;
+  /** Glide: where the trip started, when, and how long it takes. */
+  start: number[]; since: number; ms: number;
 }
 
 /** Stiffness and damping per value. x is a little softer than y, so paths curve. */
@@ -29,18 +31,22 @@ export class Mover {
   private bodies = new Map<string, Body>();
   private frame = 0;
   private last = 0;
-  constructor(private calm: () => boolean) {}
+  /**
+   * Cards are thrown, so they use springs. With `glide` every trip takes the time it is given,
+   * starts softly and stops softly, on a straight line: that is how a cap is pushed over a board.
+   */
+  constructor(private calm: () => boolean, private glide = 0) {}
 
   attach(id: string, el: HTMLElement | null) {
     // React detaches and re-attaches refs on every render. The card itself stays, so keep its movement.
     if (!el) return;
     const b = this.bodies.get(id);
     if (b) { if (b.el !== el) { b.el = el; b.shown = null; this.draw(b); } return; }
-    this.bodies.set(id, { el, now: [], speed: [0, 0, 0, 0, 0], goal: [], next: null, trip: 0, raise: 0, held: false, shown: null });
+    this.bodies.set(id, { el, now: [], speed: [0, 0, 0, 0, 0], goal: [], next: null, trip: 0, raise: 0, held: false, shown: null, start: [], since: 0, ms: this.glide });
   }
 
   /** Sends a card to its place. `jump` puts it there without movement. */
-  send(id: string, p: Place, opts: { jump?: boolean; raise?: number } = {}) {
+  send(id: string, p: Place, opts: { jump?: boolean; raise?: number; ms?: number } = {}) {
     const b = this.bodies.get(id);
     if (!b) return;
     const goal = [p.x, p.y, p.rot, p.scale, p.face ? 1 : 0];
@@ -53,6 +59,7 @@ export class Mover {
     const pending = b.next?.goal ?? b.goal;
     if (pending.every((v, i) => Math.abs(v - goal[i]) < 0.01)) return;
     b.raise = opts.raise ?? 0;
+    b.ms = opts.ms ?? this.glide;
     if (p.delay > 0) b.next = { at: performance.now() + p.delay, goal };
     else { b.next = null; this.aim(b, goal); }
     this.run();
@@ -74,6 +81,7 @@ export class Mover {
     const b = this.bodies.get(id);
     if (!b) return;
     b.held = false;
+    b.ms = Math.min(this.glide, 220);
     // A hard flick should feel quick, not fly off the table.
     const v = Math.hypot(b.speed[0], b.speed[1]);
     if (v > 850) { b.speed[0] *= 850 / v; b.speed[1] *= 850 / v; }
@@ -87,6 +95,7 @@ export class Mover {
   private aim(b: Body, goal: number[]) {
     b.goal = goal;
     b.trip = Math.hypot(goal[0] - b.now[0], goal[1] - b.now[1]);
+    b.start = [...b.now]; b.since = performance.now();
   }
   private run() {
     if (this.frame) return;
@@ -104,6 +113,15 @@ export class Mover {
         if (performance.now() >= b.next.at) { this.aim(b, b.next.goal); b.next = null; }
       }
       if (b.now.every((v, i) => v === b.goal[i])) continue;
+      if (this.glide) {
+        const k = Math.min(1, Math.max(0, (t - b.since) / b.ms)), e = (1 - Math.cos(Math.PI * k)) / 2;
+        // Turning over waits until the cap is nearly there.
+        const side = Math.min(1, Math.max(0, (k - 0.55) / 0.45));
+        b.now = b.goal.map((g, i) => (k === 1 ? g : b.start[i] + (g - b.start[i]) * (i === 4 ? side : e)));
+        if (k === 1) b.raise = 0; else busy = true;
+        this.draw(b, Math.sin(Math.PI * e));
+        continue;
+      }
       const steps = Math.max(1, Math.round(dt / STEP)), h = dt / steps;
       let still = true;
       for (let i = 0; i < 5; i++) {
@@ -120,11 +138,11 @@ export class Mover {
     this.frame = busy ? requestAnimationFrame(this.tick) : 0;
   };
 
-  private draw(b: Body) {
+  private draw(b: Body, arc?: number) {
     if (!b.now.length) return;
     const [x, y, rot, scale, side] = b.now;
     const left = b.trip > 1 && !b.held ? Math.min(1, Math.hypot(b.goal[0] - x, b.goal[1] - y) / b.trip) : 0;
-    const lift = 1 + b.raise * Math.sin(Math.PI * left);
+    const lift = 1 + b.raise * (arc ?? Math.sin(Math.PI * left));
     // Never thinner than a sixth: it changes side there instead of vanishing on edge.
     const turn = Math.max(0.16, Math.abs(Math.cos(Math.PI * Math.max(0, Math.min(1, side)))));
     const s = Math.max(0.05, scale) * lift;
