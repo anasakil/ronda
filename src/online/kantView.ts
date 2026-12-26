@@ -23,15 +23,15 @@ function trade(s: KantState, a: string, b: string): KantState {
   if (a === b) return s;
   const [x, y] = [a, b].map((id) => DECK.find((c) => c.id === id)!);
   const put = (list: Card[]) => list.map((c) => (c.id === a ? y : c.id === b ? x : c));
-  return { ...s, deck: put(s.deck), bin: put(s.bin), hands: s.hands.map((h, i) => (i ? put(h) : h)) };
+  return { ...s, deck: put(s.deck), bin: put(s.bin), hands: s.hands.map(put) };
 }
 
 /** Puts real cards under the blank backs, just before they are turned up. Nobody can see the difference. */
 export function prepareKant(prev: KantState, next: KantState, seat: number, m: KantMove | null): KantState {
   let s = prev;
   const at = (card: string, zone: Card[], i: number) => { const old = zone[i]; if (old && old.id !== card && !zone.some((c) => c.id === card)) s = trade(s, card, old.id); };
-  if (m?.t === 'swap' && seat) at(m.give, s.hands[seat], 1);
-  if (next.phase !== prev.phase && next.result) next.hands.forEach((h, i) => { if (i) h.forEach((c, k) => { if (s.hands[i][k]?.id !== c.id) s = trade(s, c.id, s.hands[i][k].id); }); });
+  if (m?.t === 'swap') at(m.give, s.hands[seat], 1);
+  if (next.phase !== prev.phase && next.result) next.hands.forEach((h, i) => { h.forEach((c, k) => { if (s.hands[i][k]?.id !== c.id) s = trade(s, c.id, s.hands[i][k].id); }); });
   if (m?.t === 'sweep' || (m?.t === 'vote' && next.table[0]?.id !== prev.table[0]?.id)) next.table.forEach((c, i) => {
     const top = s.deck.at(-1 - i);
     if (top && !prev.table.some((x) => x.id === c.id)) s = trade(s, c.id, top.id);

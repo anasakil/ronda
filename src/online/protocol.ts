@@ -1,11 +1,12 @@
 import type { Suit } from '../game/cards';
 import type { Level } from '../game/ai';
+import type { DamaConfig, DamaMove, DamaState } from '../game/dama';
 import type { HezConfig, HezEvent, HezMove, HezState } from '../game/hez';
 import type { KantConfig, KantMove, KantState } from '../game/kant';
 import type { Config, GameEvent, GameState, Seat } from '../game/engine';
 
-export type AnyConfig = Config | HezConfig | KantConfig;
-export type AnyGame = GameState | HezState | KantState;
+export type AnyConfig = Config | HezConfig | KantConfig | DamaConfig;
+export type AnyGame = GameState | HezState | KantState | DamaState;
 
 export const PHRASES = ['salam', 'mezyan', 'hhh', 'zreb', 'darba', 'hez', 'gg'] as const;
 export type Phrase = (typeof PHRASES)[number];
@@ -22,14 +23,15 @@ export interface Chair {
   connected: boolean;
   host: boolean;
 }
-export interface TableInfo { code: string; config: AnyConfig; level: Level; status: 'lobby' | 'play'; chairs: Chair[] }
+export interface TableInfo { code: string; config: AnyConfig; level: Level; status: 'lobby' | 'play'; chairs: Chair[]; /** A visitor sees the table from the first chair, without the cards. */ watching: boolean; watchers: number; /** Tournament this match belongs to. */ cup: string | null; /** Won without playing: the chair of the winner. */ walkover: number | null }
 
 export type ToServer =
-  | { t: 'hello'; token: string; name: string; face: number }
+  | { t: 'hello'; token: string; name: string; face: number; watch?: boolean }
   | { t: 'sit'; at: number }
   | { t: 'start' }
   | { t: 'play'; id: string; suit?: Suit }
   | { t: 'draw' }
+  | { t: 'dama'; move: DamaMove }
   | { t: 'kant'; move: KantMove }
   | { t: 'ready' }
   | { t: 'say'; phrase: Phrase }
@@ -39,7 +41,8 @@ export type ToServer =
 export type ToClient =
   | { t: 'table'; table: TableInfo }
   | { t: 'sync'; table: TableInfo; game: AnyGame | null; limit: number | null }
-  | { t: 'round'; game: AnyGame }
+  | { t: 'round'; game: AnyGame; limit: number | null }
+  | { t: 'dama'; seat: Seat; move: DamaMove; game: DamaState; limit: number | null }
   /** Hez 2: the deal when there is no move. */
   | { t: 'hez'; seat: Seat; move: HezMove | null; game: HezState; events: HezEvent[]; limit: number | null }
   /** Kant Copy: the deal when there is no move. */

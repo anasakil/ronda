@@ -7,6 +7,10 @@ import { dealKant, isKant, newKant, SIGNS, type KantMove, type KantState } from 
 import { fillKant, kantFrom, prepareKant } from '../src/online/kantView';
 import { fillHez, prepareHez } from '../src/online/hezView';
 import type { GameState } from '../src/game/engine';
+import { chooseDama, isDama, moveDama, type DamaState } from '../src/game/dama';
+import type { AnyConfig, AnyGame } from '../src/online/protocol';
+import { CUP_MAX, myMatch, type FromCup } from '../src/online/cup';
+import { CupRoom, seedOrder } from './cup';
 import { LIMIT, Room } from './room';
 
 function table(seats: 2 | 4, humans: number) {
@@ -38,7 +42,7 @@ describe('room', () => {
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game)) continue;
+          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -91,8 +95,8 @@ describe('room', () => {
     expect(T.room.s.host).toBe('b');
     const F = table(2, 2);
     F.on.add('x');
-    expect(F.room.hello('x', 'X', 0, F.now)).toBe(false);
-    F.on.clear(); F.room.gone('a', F.now);
+    expect(F.room.hello('x', 'X', 0, F.now)).toBe(true); // everybody else may watch
+    F.on.clear(); F.room.gone('x', F.now); F.room.gone('a', F.now);
     expect(F.wait(LIMIT.empty + 1)).toBe(false);
   });
 });
@@ -194,5 +198,157 @@ describe('kant copy room', () => {
     const s = dealKant(newKant({ game: 'kant', seats: 4, target: 3 }));
     expect(kantFrom(s, 1).signs).toEqual([s.signs[1], null]);
     expect(kantFrom({ ...s, phase: 'roundEnd' }, 1).hands[1]).toEqual(s.hands[2]);
+  });
+});
+
+/** A table of any game with the clock in hand. */
+function anyTable(config: AnyConfig, cup?: { code: string; players: { token: string; name: string; face: number }[] }) {
+  let now = 1000;
+  const on = new Set<string>(), inbox: Record<string, ToClient[]> = {};
+  const room = new Room(Room.create('ABCDE', config, 'normal', now, cup), (t, m) => (inbox[t] ??= []).push(structuredClone(m)), (t) => on.has(t));
+  return {
+    room, on, inbox, get now() { return now; },
+    join(t: string, watch = false) { on.add(t); return room.hello(t, `Nom ${t}`, 1, now, watch); },
+    step() { const at = room.s.due!.at; now = Math.max(now, at); return room.tick(now); },
+    wait(ms: number) { const end = now + ms; while (room.s.due && room.s.due.at <= end) { now = Math.max(now, room.s.due.at); if (!room.tick(now)) return false; } now = end; return true; },
+  };
+}
+
+describe('dama online', () => {
+  it('both players see the same match from their own side, and wrong moves are refused', () => {
+    const T = anyTable({ game: 'dama', seats: 2, wins: 1, nfakh: true });
+    T.join('a'); T.join('b');
+    T.room.message('a', { t: 'start' }, T.now);
+    const screens: Record<string, DamaState> = {};
+    const read = () => { for (const n of ['a', 'b']) for (const m of T.inbox[n].splice(0)) {
+      if (!('game' in m) || !m.game || !isDama(m.game)) continue;
+      if (m.t === 'dama' && screens[n]) expect({ ...moveDama(screens[n], m.move)!, seen: [], quiet: 0 }).toEqual({ ...m.game, seen: [], quiet: 0 });
+      screens[n] = m.game;
+    } };
+    read();
+    for (let i = 0; i < 500 && T.room.s.game!.phase === 'play'; i++) {
+      const g = T.room.s.game as DamaState, who = ['a', 'b'][g.turn], other = ['b', 'a'][g.turn];
+      const wrong = T.room.s.game;
+      T.room.message(other, { t: 'dama', move: { t: 'move', from: 0, path: [9] } }, T.now);
+      T.room.message(who, { t: 'dama', move: { t: 'move', from: 40, path: 'x' as unknown as number[] } }, T.now);
+      expect(T.room.s.game).toBe(wrong);
+      T.room.message(who, { t: 'dama', move: chooseDama(screens[who], i % 2 ? 'normal' : 'easy') }, T.now);
+      expect(T.room.s.game).not.toBe(wrong);
+      read();
+    }
+    expect(T.room.s.game!.phase).not.toBe('play');
+  });
+  it('the computer plays for somebody who is slow', () => {
+    const T = anyTable({ game: 'dama', seats: 2, wins: 1, nfakh: false });
+    T.join('a'); T.join('b'); T.room.message('a', { t: 'start' }, T.now);
+    const { turn } = T.room.s.game as DamaState;
+    T.wait(LIMIT.think + 2000);
+    expect((T.room.s.game as DamaState).turn).toBe(1 - turn);
+  });
+});
+
+describe('visitors', () => {
+  const games: AnyConfig[] = [{ seats: 2, target: 21, lastCard: true, firstFour: true }, { seats: 4, target: 21, lastCard: true, firstFour: true }, { game: 'hez', seats: 3, hand: 5, wins: 1, joker: false }, { game: 'kant', seats: 4, target: 3 }, { game: 'dama', seats: 2, wins: 1, nfakh: true }];
+  it('see every match without a single hidden card, and cannot touch it', () => {
+    for (const config of games) {
+      const T = anyTable(config);
+      const names = ['a', 'b', 'c', 'd'].slice(0, config.seats);
+      names.forEach((n) => T.join(n));
+      expect(T.join('v')).toBe(true); // full: a place on the bench
+      expect(T.join('w', true)).toBe(true);
+      T.inbox.v.length = 0;
+      T.room.message('a', { t: 'start' }, T.now);
+      names.slice(1).forEach((n) => { T.on.delete(n); T.room.gone(n, T.now); }); // the computer plays for them
+      let seen = 0, screen: AnyGame | null = null;
+      for (let i = 0; i < 4000 && T.room.s.game!.phase !== 'over'; i++) {
+        const was = T.room.s.game;
+        T.room.message('v', { t: 'play', id: 'coins-01' }, T.now);
+        T.room.message('v', { t: 'draw' }, T.now);
+        T.room.message('v', { t: 'kant', move: { t: 'vote' } }, T.now);
+        T.room.message('v', { t: 'ready' }, T.now); T.room.message('v', { t: 'leave' }, T.now); T.room.message('v', { t: 'say', phrase: 'gg' }, T.now);
+        expect(T.room.s.game).toBe(was);
+        T.step();
+        for (const m of T.inbox.v.splice(0)) {
+          if (m.t === 'table') expect(m.table).toMatchObject({ watching: true, watchers: 2 });
+          if (!('game' in m) || !m.game) continue;
+          seen++;
+          const g = m.game;
+          if (isDama(g)) { screen = g; continue; }
+          expect(g.deck.every((c) => c.id === '?')).toBe(true);
+          if (isKant(g)) { if (!g.result) { expect(g.hands.flat().every((c) => c.id === '?')).toBe(true); expect(g.signs).toEqual([null, null]); } screen = fillKant(g, screen as KantState | null); continue; }
+          expect(g.hands.flat().every((c) => c.id === '?')).toBe(true);
+          screen = isHez(g) ? fillHez(m.t === 'round' ? g : g, m.t === 'round' ? null : screen as HezState | null) : fill(g as GameState, m.t === 'round' ? null : screen as GameState | null);
+          const s = screen as unknown as GameState | HezState;
+          const ids = [...s.deck, ...s.hands.flat(), ...('pile' in s ? s.pile : [...s.table.map((x) => x.card), ...s.piles.flat()])].map((c) => c.id);
+          expect(new Set(ids).size).toBe(DECK.length);
+        }
+      }
+      expect(seen).toBeGreaterThan(5);
+      expect(T.room.s.game!.phase).toBe('over');
+      T.on.delete('w'); T.room.gone('w', T.now);
+      expect(T.room.s.watchers!.length).toBe(1);
+    }
+  });
+  it('can take a free chair before the match', () => {
+    const T = anyTable(games[4]);
+    T.join('a'); T.join('v', true);
+    expect(T.room.s.chairs[1].token).toBe(null);
+    T.room.message('v', { t: 'sit', at: 0 }, T.now);
+    expect([T.room.s.chairs[1].token, T.room.s.watchers!.length]).toEqual(['v', 0]);
+  });
+});
+
+describe('tournament', () => {
+  it('spreads the best places', () => { expect(seedOrder(8)).toEqual([0, 7, 3, 4, 1, 6, 2, 5]); });
+  it('every number of players gives one champion, with a table for every match', () => {
+    for (let n = 2; n <= CUP_MAX; n++) {
+      const on = new Set<string>(), last: Record<string, FromCup> = {};
+      const cup = new CupRoom(CupRoom.create('TABCD', { game: 'dama', seats: 2, wins: 1, nfakh: true }, 'normal'), (t, m) => { last[t] = m; }, () => [...on]);
+      for (let i = 0; i < n; i++) { on.add(`p${i}`); cup.hello(`p${i}`, `Nom ${i}`, i % 5, false); }
+      on.add('eye'); cup.hello('eye', 'Visiteur', 0, true);
+      cup.message('p1', { t: 'start' }, { name: '', face: 0 });
+      expect(cup.s.status).toBe('lobby'); // only the host starts
+      cup.message('p0', { t: 'start' }, { name: '', face: 0 });
+      let played = 0;
+      while (cup.s.status === 'play') {
+        const m = cup.waiting()[0];
+        m.table = `X${played++}`;
+        cup.tell();
+        const info = last[cup.s.players[m.p[0]!].token];
+        expect(info.t === 'cup' && myMatch(info.cup)?.table).toBe(m.table);
+        cup.result(m.table, [1, 0], null);
+        expect(m.winner).toBe(null);
+        cup.result(m.table, [1, 2], 1);
+        cup.result(m.table, [2, 1], 0); // old news changes nothing
+        expect(m.winner).toBe(m.p[1]);
+      }
+      expect(played).toBe(n - 1);
+      expect(cup.s.champion).not.toBe(null);
+      const eye = last.eye;
+      expect(eye.t === 'cup' && [eye.cup.me, eye.cup.visitors, eye.cup.players.filter((p) => !p.out).length]).toEqual([-1, 1, 1]);
+      expect(JSON.stringify(eye)).not.toContain('"token"');
+    }
+  });
+  const pair = { code: 'TABCD', players: [{ token: 'a', name: 'A', face: 0 }, { token: 'b', name: 'B', face: 1 }] };
+  it('a match starts when both are there, and reports its score once', () => {
+    const T = anyTable({ game: 'dama', seats: 2, wins: 2, nfakh: true }, pair);
+    expect(T.join('z')).toBe(true);
+    expect(T.room.s.watchers!.length).toBe(1); // chairs are reserved
+    T.join('a'); T.join('b');
+    T.wait(3000);
+    expect(T.room.s.game?.phase).toBe('play');
+    T.on.clear(); T.room.gone('a', T.now); T.room.gone('b', T.now);
+    let reports = 0, final = null;
+    for (let i = 0; i < 3000 && T.room.s.game!.phase !== 'over'; i++) { T.step(); const x = T.room.news(); if (x) { reports++; final = x.winner; T.room.told(x); } }
+    expect(final).not.toBe(null);
+    expect(reports).toBeLessThanOrEqual(3);
+    expect(T.room.news()).toBe(null);
+  });
+  it('whoever comes goes through when the other does not', () => {
+    const T = anyTable({ seats: 2, target: 21, lastCard: true, firstFour: true }, pair);
+    T.join('b');
+    T.wait(LIMIT.show + 10);
+    expect(T.room.news()).toMatchObject({ winner: 1 });
+    expect(T.inbox.b.at(-1)).toMatchObject({ t: 'table', table: { walkover: 0, cup: 'TABCD' } });
   });
 });

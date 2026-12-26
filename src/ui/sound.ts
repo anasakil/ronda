@@ -51,6 +51,17 @@ function tap(delay: number, weight: number) {
   body.start(t); body.stop(t + 0.13);
 }
 
+/** A bottle cap put down on a wooden board: a dull knock and a very short ring. */
+function metal(delay: number, weight: number) {
+  tap(delay, 0.9 * weight);
+  const t = ctx!.currentTime + delay, pitch = 1 + (Math.random() - 0.5) * 0.06;
+  for (const [f, level] of [[2350, 0.045], [3620, 0.025]] as const) {
+    const o = new OscillatorNode(ctx!, { type: 'sine', frequency: f * pitch });
+    o.connect(shape(t, level * weight, 0.07, 0.001)).connect(out!);
+    o.start(t); o.stop(t + 0.09);
+  }
+}
+
 /** One wooden bar of a marimba. */
 function bar(delay: number, freq: number, peak = 0.2) {
   const t = ctx!.currentTime + delay;
@@ -62,10 +73,11 @@ function bar(delay: number, freq: number, peak = 0.2) {
 }
 
 const [G4, C5, E5, G5, C6] = [392, 523.25, 659.25, 783.99, 1046.5];
-export type Sound = 'card' | 'take' | 'deal' | 'call' | 'big' | 'win' | 'lose';
+export type Sound = 'cap' | 'clack' | 'card' | 'take' | 'deal' | 'call' | 'big' | 'win' | 'lose';
 export function playSound(name: Sound, count = 1) {
   if (!enabled || !ctx || !out || ctx.state !== 'running') return;
   if (name === 'card') tap(0.21, 1); // when it lands, not when it leaves
+  if (name === 'cap' || name === 'clack') metal(0, name === 'cap' ? 0.7 : 1);
   if (name === 'take') tap(0.05, 0.6);
   if (name === 'deal') for (let i = 0; i < count; i += 2) tap(0.1 + i * 0.075, 0.3);
   if (name === 'call') { bar(0, E5); bar(0.09, G5); }

@@ -4,6 +4,6 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }]
+  "durable_objects": { "bindings": [{ "name": "TABLES", "class_name": "Table" }, { "name": "CUPS", "class_name": "Cup" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Table"] }, { "tag": "v2", "new_sqlite_classes": ["Cup"] }]
 }

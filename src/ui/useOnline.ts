@@ -6,12 +6,14 @@ import { hezShown, isHez, moveHez, type HezMove, allowed, hezDealTime, type HezS
 import { isKant, KANT_TIME, kantDealTime, moveKant, wasSwept, type KantMove } from '../game/kant';
 import { fillKant, prepareKant } from '../online/kantView';
 import { freshKant, kantAfter, kantSound, type KantMatch, type KantView } from './useKant';
+import { isDama, moveDama, type DamaMove } from '../game/dama';
+import { damaAfter, damaSound, freshDama, type DamaMatch, type DamaView } from './useDama';
 import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
 import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
 import { playSound } from './sound';
 import { drawnIn, freshHez, hezSound, type HezMatch, type HezView } from './useHez';
-import { hezConfig, kantConfig, load, save, type Settings } from './storage';
+import { configOf, load, save, type Settings } from './storage';
 import { fresh, targetsIn, type Match, type View } from './useGame';
 
 /** A private key kept in this browser. It is what gives a player their chair back after a cut. */
@@ -21,7 +23,7 @@ function myToken(): string {
   return token;
 }
 let fallback = '';
-const token = () => (fallback ||= myToken());
+export const token = () => (fallback ||= myToken());
 
 /** Online play only shows up when the page is served by the game server. */
 export async function serverReady(): Promise<boolean> {
@@ -30,8 +32,9 @@ export async function serverReady(): Promise<boolean> {
     return r.ok && ((await r.json()) as { ok?: boolean }).ok === true;
   } catch { return false; }
 }
-export async function createTable(s: Settings): Promise<string> {
-  const r = await fetch('./api/tables', { method: 'POST', body: JSON.stringify(s.game === 'kant' ? { ...kantConfig(s), level: s.level } : s.game === 'hez' ? { ...hezConfig(s), level: s.level } : { seats: s.seats, target: s.target, level: s.level, lastCard: s.lastCard, firstFour: s.firstFour }) });
+/** Opens a table, or a tournament. */
+export async function createTable(s: Settings, cup = false): Promise<string> {
+  const r = await fetch(cup ? './api/cups' : './api/tables', { method: 'POST', body: JSON.stringify({ ...configOf(s, cup), level: s.level }) });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()) as { code: string }).code;
 }
@@ -40,6 +43,7 @@ export type Trouble = 'missing' | 'full' | 'replaced';
 export interface Online extends Match {
   hez: HezMatch;
   kant: KantMatch;
+  dama: DamaMatch;
   table: TableInfo | null;
   linked: boolean;
   trouble: Trouble | null;
@@ -52,7 +56,7 @@ export interface Online extends Match {
 
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function useOnline(code: string | null, name: string, face: number, onLeave: () => void): Online {
+export function useOnline(code: string | null, name: string, face: number, onLeave: () => void, watch = false): Online {
   const [view, setView] = useState<View | null>(null);
   const [table, setTable] = useState<TableInfo | null>(null);
   const [linked, setLinked] = useState(false);
@@ -68,6 +72,11 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   /** Our own swap, shown before the server has confirmed it. */
   const swapping = useRef<KantMove | null>(null);
   const showKant = useCallback((v: KantView | null) => { nowKant.current = v; setKant(v); }, []);
+  const [damaView, setDama] = useState<DamaView | null>(null);
+  const nowDama = useRef<DamaView | null>(null);
+  const showDama = useCallback((v: DamaView | null) => { nowDama.current = v; setDama(v); }, []);
+  /** A visitor sees the first chair, but never plays for it. */
+  const visitor = useRef(false);
   const socket = useRef<WebSocket | null>(null);
   const now = useRef<View | null>(null);
   const mine = useRef<{ id: string; at: number } | null>(null);
@@ -97,10 +106,23 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         if (m.t === 'round') {
           setWaiting(false);
           swapping.current = null;
-          if (isKant(m.game)) showKant(freshKant(fillKant(m.game, null), level));
+          if (isDama(m.game)) { playSound('deal', 14); showDama(freshDama(m.game, level, { motion: 'deal' })); await nap(600); if (stale()) return; clock(m.limit); }
+          else if (isKant(m.game)) showKant(freshKant(fillKant(m.game, null), level));
           else if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
           else show(fresh(fill(m.game, null), level));
           await nap(250);
+        } else if (m.t === 'dama') {
+          clock(null);
+          const v = nowDama.current, own = mine.current?.id === 'dama' && m.seat === 0;
+          if (own) mine.current = null;
+          if (!v) continue;
+          // Our own move is already on the board: only take over the server's copy.
+          if (own) showDama({ ...v, game: m.game });
+          else { if (!hurry) damaSound(m.move, m.game); showDama({ ...damaAfter(v, m.game, m.move, m.seat), ...(hurry ? { motion: 'still' as const } : {}) }); }
+          const shown = nowDama.current!.hold;
+          if (m.game.phase === 'over') setTimeout(() => playSound(visitor.current || m.game.winner === 0 ? 'win' : 'lose'), 700 + shown);
+          clock(m.limit);
+          if (!hurry && !own) await nap(m.game.turn === 0 && !visitor.current ? Math.max(0, shown - 100) : shown);
         } else if (m.t === 'kant') {
           const v = nowKant.current;
           if (!m.move || !v) {
@@ -116,10 +138,10 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           const ready = own ? v.game : prepareKant(v.game, m.game, m.seat, m.move);
           if (ready !== v.game && !hurry) { showKant({ ...v, game: ready, motion: 'still' }); await nap(25); if (stale()) return; }
           let game = own ? fillKant(m.game, ready) : fillKant(m.game, ready, m.seat, m.move);
-          if (!own && !(m.seat === 0 && kind === 'sign')) kantSound(m.move, swept, m.game);
+          if (!own && !(m.seat === 0 && !visitor.current && kind === 'sign')) kantSound(m.move, swept, m.game);
           // Somebody else moved first: keep showing our swap if it is still possible.
           if (swapping.current) game = moveKant(game, 0, swapping.current) ?? game;
-          showKant(own ? { ...nowKant.current!, game, motion: 'none' } : m.seat === 0 && kind === 'sign' ? { ...nowKant.current!, game } : kantAfter(nowKant.current!, game, m.seat, m.move, hurry ? { motion: 'still' } : {}));
+          showKant(own ? { ...nowKant.current!, game, motion: 'none' } : m.seat === 0 && !visitor.current && kind === 'sign' ? { ...nowKant.current!, game } : kantAfter(nowKant.current!, game, m.seat, m.move, hurry ? { motion: 'still' } : {}));
           if (m.game.phase !== 'play') { swapping.current = null; if (!hurry) await nap(KANT_TIME.shown); }
         } else if (m.t === 'hez') {
           clock(null);
@@ -140,9 +162,9 @@ export function useOnline(code: string | null, name: string, face: number, onLea
               const game = fillHez(m.game, ready);
               showHez(freshHez(game, level, { events: hurry ? [] : m.events, motion: hurry ? 'still' : 'none', drawn: m.move.t === 'draw' ? drawnIn(ready, game, m.seat) : [] }));
             }
-            if (m.game.phase === 'over') setTimeout(() => playSound(m.game.winner === 0 ? 'win' : 'lose'), 600);
+            if (m.game.phase === 'over') setTimeout(() => playSound(visitor.current || m.game.winner === 0 ? 'win' : 'lose'), 600);
             clock(m.limit);
-            if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0)) await nap(hezShown(m.events));
+            if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0 && !visitor.current)) await nap(hezShown(m.events));
             continue;
           }
           if (stale()) return;
@@ -184,10 +206,10 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           const calls = hurry ? [] : toCalls(m.events, before.combos);
           if (calls.length) playSound(calls.some((c) => c.points >= 5) ? 'big' : 'call');
           show({ ...fresh(fill(m.game, before), level), calls, motion: hurry ? 'still' : taken.length ? 'sweep' : 'none' });
-          if (m.game.phase === 'over') setTimeout(() => playSound(m.game.winner === 0 ? 'win' : 'lose'), calls.length * TIME.call + 400);
+          if (m.game.phase === 'over') setTimeout(() => playSound(visitor.current || m.game.winner === 0 ? 'win' : 'lose'), calls.length * TIME.call + 400);
           // Your own turn opens at once; only the other players' moves wait for the show.
           clock(m.limit);
-          if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0)) await nap(afterPlay(calls.length, taken.length));
+          if (!hurry && !(m.game.phase === 'play' && m.game.turn === 0 && !visitor.current)) await nap(afterPlay(calls.length, taken.length));
         }
       }
       if (me === run) busy = false;
@@ -198,7 +220,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       socket.current = ws;
       let pong = true;
       ws.onopen = () => {
-        ws.send(JSON.stringify({ t: 'hello', token: token(), name, face } satisfies ToServer));
+        ws.send(JSON.stringify({ t: 'hello', token: token(), name, face, watch } satisfies ToServer));
         clearInterval(beat);
         beat = window.setInterval(() => { if (!pong) return ws.close(); pong = false; ws.send('ping'); }, 20_000);
       };
@@ -207,16 +229,18 @@ export function useOnline(code: string | null, name: string, face: number, onLea
         if (e.data === 'pong') { pong = true; return; }
         const m = JSON.parse(e.data as string) as ToClient;
         if (m.t === 'error') { alive = false; clearInterval(beat); setTrouble(m.code); setLinked(false); return ws.close(); }
-        if (m.t === 'table') return setTable(m.table);
+        if (m.t === 'table') { visitor.current = m.table.watching; return setTable(m.table); }
         if (m.t === 'say') {
           setSaid((s) => ({ ...s, [m.seat]: { key: ++keys.current, phrase: m.phrase } }));
           return playSound('call');
         }
         if (m.t === 'sync') {
           run++; queue = []; busy = false; tries = 0; mine.current = null;
+          visitor.current = m.table.watching;
           setLinked(true); setTable(m.table); setWaiting(false);
           swapping.current = null;
-          if (isKant(m.game)) { const v = nowKant.current; showKant({ ...freshKant(fillKant(m.game, v?.game ?? null), level), signs: v?.signs ?? {}, motion: v ? 'none' : 'still' }); }
+          if (isDama(m.game)) showDama(freshDama(m.game, level, { motion: 'still' }));
+          else if (isKant(m.game)) { const v = nowKant.current; showKant({ ...freshKant(fillKant(m.game, v?.game ?? null), level), signs: v?.signs ?? {}, motion: v ? 'none' : 'still' }); }
           else if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
           else show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
           return clock(m.limit);
@@ -240,7 +264,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       document.removeEventListener('visibilitychange', wake);
       socket.current?.close();
       socket.current = null;
-      show(null); showHez(null); showKant(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+      show(null); showHez(null); showKant(null); showDama(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
     };
   }, [code]);
 
@@ -279,10 +303,22 @@ export function useOnline(code: string | null, name: string, face: number, onLea
     if (m.t === 'sign') { kantSound(m, false, v.game); showKant(kantAfter(v, v.game, 0, m)); }
     send({ t: 'kant', move: m });
   }, []);
+  const moveDamaNow = useCallback((m: DamaMove) => {
+    const v = nowDama.current;
+    if (!v || visitor.current || v.game.turn !== 0 || mine.current || socket.current?.readyState !== WebSocket.OPEN) return;
+    const game = moveDama(v.game, m);
+    if (!game) return;
+    setTimer(null);
+    mine.current = { id: 'dama', at: performance.now() };
+    damaSound(m, game);
+    showDama(damaAfter(v, game, m, 0));
+    send({ t: 'dama', move: m });
+  }, []);
   const goNextRound = useCallback(() => { setWaiting(true); send({ t: 'ready' }); }, []);
   const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
 
   const hez: HezMatch = { view: hezView, move: moveHezNow, goNextRound, leave };
   const kant: KantMatch = { view: kantView, move: moveKantNow, goNextRound, leave };
-  return { hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+  const dama: DamaMatch = { view: damaView, move: moveDamaNow, goNextRound, leave };
+  return { dama, hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
 }

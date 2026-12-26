@@ -3,10 +3,10 @@ import { DECK } from '../game/cards';
 import { teamOf, type GameState, type LogKey } from '../game/engine';
 import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
-import { BOTS, type Dict, type Lang } from './i18n';
+import { type Dict, type Lang } from './i18n';
 import { HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon, Star } from './icons';
 import { layout } from './layout';
-import { at, calm, Count, SeatFace, Talk, useHand, useKeys, useSize } from './parts';
+import { at, avatarsOf, calm, EndActions, namesOf, Count, SeatFace, Talk, useHand, useKeys, useSize } from './parts';
 import { load, save } from './storage';
 import { Mover } from './motion';
 import { Sheet } from './Sheet';
@@ -31,14 +31,14 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
   );
 
   const four = game.config.seats === 4;
-  const chairs = online?.table?.chairs;
-  const avatars = chairs ? chairs.map((c) => c.face) : [0, 1, 2, 3];
-  const names = chairs
-    ? chairs.map((c, i) => (i === 0 ? t.you : c.human ? c.name : BOTS[lang][c.at] || t.on.computer))
-    : BOTS[lang].map((n, i) => (i === 0 ? t.you : n));
-  const teamNames = four ? [t.us, t.them] : [t.you, names[1]];
-  const myTurn = game.phase === 'play' && game.turn === 0 && !stage && (!online || online.linked);
-  const hand = game.hands[0];
+  const watching = !!online?.table?.watching;
+  const avatars = avatarsOf(online);
+  const names = namesOf(online, game.config.seats, t, lang);
+  const teamNames = four ? (watching ? [`${names[0]}, ${names[2]}`, `${names[1]}, ${names[3]}`] : [t.us, t.them]) : [names[0], names[1]];
+  const myTurn = game.phase === 'play' && game.turn === 0 && !stage && !watching && (!online || online.linked);
+  const hand = watching ? [] : game.hands[0];
+  // A visitor sees the back of every hand.
+  if (board && watching) for (const c of game.hands[0]) if (board.places[c.id]) board.places[c.id].face = false;
   // A darba lands hard: the table takes the hit.
   useEffect(() => {
     if (!calls.some((c) => c.names.some((n) => n.startsWith('c')))) return;
@@ -71,7 +71,7 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
   const canDarba = game.chain !== null && hand.some((c) => c.rank === game.chain!.rank);
   const status = game.phase === 'deal' ? t.dealing
     : myTurn ? (byTouch && picked ? t.tapAgain : canDarba ? t.canDarba : !learned ? t.swipe : canTake ? t.yourTurn : t.nothing)
-      : game.phase === 'play' && game.turn !== 0 ? t.turnOf(names[game.turn]) : '';
+      : game.phase === 'play' && (game.turn !== 0 || watching) ? t.turnOf(names[game.turn]) : '';
   const lastId = game.chain?.count === 1 && !stage ? game.chain.id : null;
 
   return (
@@ -111,14 +111,14 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
 
             {board.seats.map((p, seat) => p && (
               <SeatFace key={seat} seat={seat} face={avatars[seat]} team={teamOf(seat)} on={game.turn === seat && game.phase === 'play'} online={stage ? online && { ...online, timer: null } : online} t={t} p={p} size={board.avatar}>
-                {seat > 0 && <span className="name" dir="auto">{names[seat]}</span>}
+                {(seat > 0 || watching) && <span className="name" dir="auto">{names[seat]}</span>}
                 {game.dealer === seat && <span className="dealer" title={t.dealer}><span className="sr">{t.dealer}</span></span>}
                 {bubbles.map((b) => b.seat === seat && <span key={b.kind} className="bubble">{t[b.kind]}</span>)}
               </SeatFace>
             ))}
             <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
             
-            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['hez']} />}
+            {online && !watching && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['hez']} />}
 
             {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * board.pileScale[1] * 0.5 }} label={t.left} />}
             {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}
@@ -145,7 +145,7 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
       {online && !online.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
 
       {(game.phase === 'roundEnd' || game.phase === 'over') && !modalOpen && (
-        <Results key={`${game.round}${game.phase}`} wait={calls.length * TIME.call + 900} game={game} t={t} names={teamNames} avatars={avatars} waiting={online?.waiting ? t.on.waitOthers : online && game.phase === 'over' && !chairs?.[0].host ? t.on.waitHost : ''} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
+        <Results key={`${game.round}${game.phase}`} wait={calls.length * TIME.call + 900} game={game} t={t} names={teamNames} avatars={avatars} online={online} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
       )}
     </main>
   );
@@ -185,17 +185,18 @@ function Up({ to, from = 0, delay = 0 }: { to: number; from?: number; delay?: nu
   return <>{n}</>;
 }
 
-function Results({ game, wait, t, names, avatars, waiting, onNext, onAgain, onHome }: {
-  game: GameState; wait: number; t: Dict; names: string[]; avatars: number[]; waiting: string; onNext: () => void; onAgain: () => void; onHome: () => void;
+function Results({ game, wait, t, names, avatars, online, onNext, onAgain, onHome }: {
+  game: GameState; wait: number; t: Dict; names: string[]; avatars: number[]; online?: Online; onNext: () => void; onAgain: () => void; onHome: () => void;
 }) {
   const [show, setShow] = useState(false);
   useEffect(() => { const id = setTimeout(() => setShow(true), wait); return () => clearTimeout(id); }, []);
   if (!show) return null;
+  const watching = !!online?.table?.watching;
   const over = game.phase === 'over';
-  const title = over ? (game.winner === 0 ? t.won : t.lost) : t.roundDone(game.round);
+  const title = over ? (watching ? t.watch.won(names[game.winner!]) : game.winner === 0 ? t.won : t.lost) : t.roundDone(game.round);
   const { summary } = game;
   return (
-    <Sheet label={title} festive={over && game.winner === 0} className={`results ${over && game.winner === 0 ? 'win' : ''}`}>
+    <Sheet label={title} festive={over && (watching || game.winner === 0)} className={`results ${over && (watching || game.winner === 0) ? 'win' : ''}`}>
       <h2><Star className="medal" /><span>{title}</span></h2>
       <table>
         <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={avatars[i]} /></span>{n}</th>)}</tr></thead>
@@ -212,10 +213,7 @@ function Results({ game, wait, t, names, avatars, waiting, onNext, onAgain, onHo
           <tr className="total"><th scope="row">{t.total}</th>{game.scores.map((n, i) => <td key={i}><Up from={n - (summary?.points[i] ?? 0)} to={n} delay={900} /><Tally n={n} /></td>)}</tr>
         </tbody>
       </table>
-      <div className="actions">
-        {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
-        <button className="secondary" onClick={onHome}>{t.home}</button>
-      </div>
+      <EndActions online={online} over={over} t={t} onNext={onNext} onAgain={onAgain} onHome={onHome} />
     </Sheet>
   );
 }

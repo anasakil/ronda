@@ -50,7 +50,7 @@ export function prepareHez(prev: HezState, next: HezState, seat: number, move: H
     const out = hand[Math.floor(hand.length / 2)];
     return !out || hand.some((c) => c.id === move.id) ? s : swap(s, move.id, out.id);
   }
-  if (seat !== 0) return s;
+  if (seat !== 0 || next.hands[0].some(isHidden)) return s;
   const mine = new Set(s.hands[0].map((c) => c.id));
   next.hands[0].filter((c) => !mine.has(c.id) && !s.pile.some((p) => p.id === c.id)).forEach((c, i) => {
     const top = s.deck.at(-1 - i);

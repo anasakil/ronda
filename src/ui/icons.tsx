@@ -16,6 +16,8 @@ export const ShareIcon = icon('M4 12l16-8-6 16-3-7z');
 export const CopyIcon = icon('M9 9h11v11H9zM5 15H4V4h11v1');
 export const SwapIcon = icon('M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8');
 export const ChatIcon = icon('M4 5h16v11H11l-5 4v-4H4z');
+export const EyeIcon = icon('M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z');
+export const CupIcon = icon('M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 4 1.5 5.5 3.8 5.5M17 5h3.5c0 4-1.5 5.5-3.8 5.5M12 14v4M8 20h8');
 export const CloseIcon = icon('M6 6l12 12M18 6 6 18');
 
 /** The four suits, drawn simply so they read at any size. */

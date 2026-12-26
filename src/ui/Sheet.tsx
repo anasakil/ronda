@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Face } from './CardView';
+import { MiniBoard } from './capArt';
 import { CloseIcon, Star } from './icons';
 import type { Dict } from './i18n';
 
@@ -17,14 +18,14 @@ export function Sheet({ label, children, onClose, className = '', festive = fals
   );
 }
 
-export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' | 'kant'; onClose: () => void }) {
+export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' | 'kant' | 'dama'; onClose: () => void }) {
   const [game, setGame] = useState(first);
-  const { intro, sections } = game === 'kant' ? t.kant : game === 'hez' ? t.hez : t;
+  const { intro, sections } = game === 'dama' ? t.dama : game === 'kant' ? t.kant : game === 'hez' ? t.hez : t;
   return (
     <Sheet label={t.rules} onClose={onClose} className="rules">
       <header>
         <div className="which-rules" role="radiogroup" aria-label={t.rules}>
-          {([['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name]] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={game === id} onClick={() => { setGame(id); }}>{name}</button>)}
+          {([['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name], ['dama', t.dama.name]] as const).map(([id, name]) => <button key={id} role="radio" aria-checked={game === id} onClick={() => { setGame(id); }}>{name}</button>)}
         </div>
         <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
       </header>
@@ -52,9 +53,10 @@ export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' |
               ))}
             </div>
           )}
+          {s.boards && <div className="examples">{s.boards.map(([rows, caption]) => <figure key={caption} className="on-board"><MiniBoard rows={rows} /><figcaption>{caption}</figcaption></figure>)}</div>}
         </section>
       ))}
-      <p className="credit">{t.credit}</p>
+      {game !== 'dama' && <p className="credit">{t.credit}</p>}
     </Sheet>
   );
 }

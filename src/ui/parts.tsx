@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { PHRASES } from '../online/protocol';
 import { Avatar } from './Avatar';
-import type { Dict } from './i18n';
-import { ChatIcon } from './icons';
+import { BOTS, type Dict, type Lang } from './i18n';
+import { ChatIcon, EyeIcon, Star } from './icons';
 import type { Mover } from './motion';
 import type { Online } from './useOnline';
 
@@ -128,4 +128,47 @@ export function useKeys(on: boolean, ids: string[], play: (id: string) => void) 
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   });
+}
+
+export const avatarsOf = (online?: Online) => online?.table?.chairs.map((c) => c.face) ?? [0, 1, 2, 3];
+/** Names around the table. A visitor has no chair, so nobody is "you". */
+export function namesOf(online: Online | undefined, seats: number, t: Dict, lang: Lang): string[] {
+  return Array.from({ length: seats }, (_, i) => {
+    const c = online?.table?.chairs[i];
+    if (i === 0 && !online?.table?.watching) return t.you;
+    return c?.human ? c.name : BOTS[lang][c?.at ?? i] || t.on.computer;
+  });
+}
+
+export const Wins = ({ n, of, label }: { n: number; of: number; label: string }) => (
+  <span className="wins" role="img" aria-label={`${label} ${n}/${of}`}>{Array.from({ length: of }, (_, i) => <Star key={i} className={i < n ? 'won' : ''} />)}</span>
+);
+
+/** What a tournament offers once a match is over: the board, the next match, or another match to watch. */
+export interface AfterMatch { note: string; buttons: { label: string; go: () => void }[] }
+export const After = createContext<AfterMatch | null>(null);
+
+/** The buttons under every result. */
+export function EndActions({ online, over, t, onNext, onAgain, onHome }: { online?: Online; over: boolean; t: Dict; onNext: () => void; onAgain: () => void; onHome: () => void }) {
+  const after = useContext(After), table = online?.table, watching = !!table?.watching;
+  if (over && after) return (
+    <div className="actions">
+      {after.note && <p className="wait-note" role="status">{after.note}</p>}
+      {after.buttons.map((b, i) => <button key={b.label} className={i ? 'secondary' : 'primary'} onClick={b.go}>{b.label}</button>)}
+    </div>
+  );
+  const waiting = watching ? (over ? t.on.waitHost : t.watch.next) : online?.waiting ? t.on.waitOthers : online && over && !table?.chairs[0].host ? t.on.waitHost : '';
+  return (
+    <div className="actions">
+      {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
+      <button className="secondary" onClick={onHome}>{watching ? t.watch.stop : t.home}</button>
+    </div>
+  );
+}
+
+/** Tells a visitor that they are watching, and players that they are being watched. */
+export function Watchers({ online, t }: { online: Online; t: Dict }) {
+  const table = online.table;
+  if (!table || (!table.watching && !table.watchers)) return null;
+  return <p className={`watchers ${table.watching ? 'me' : ''}`} role="status"><EyeIcon /><span>{table.watching ? t.watch.you : <span className="sr">{t.watch.count}</span>}</span><b>{table.watchers}</b></p>;
 }

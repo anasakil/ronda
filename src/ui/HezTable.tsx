@@ -4,18 +4,14 @@ import { fits, mainSuit, type HezState } from '../game/hez';
 import { Avatar } from './Avatar';
 import { Back, Face } from './CardView';
 import { hezLayout } from './hezLayout';
-import { BOTS, type Dict, type Lang } from './i18n';
+import { type Dict, type Lang } from './i18n';
 import { HomeIcon, MuteIcon, Rosette, RulesIcon, SoundIcon, Star, SuitIcon } from './icons';
 import { Mover } from './motion';
-import { at, calm, Count, SeatFace, Talk, useHand, useKeys, useSize } from './parts';
+import { at, avatarsOf, calm, EndActions, namesOf, Count, SeatFace, Talk, useHand, useKeys, useSize, Wins } from './parts';
 import { Sheet } from './Sheet';
 import { load, save } from './storage';
 import type { HezMatch } from './useHez';
 import type { Online } from './useOnline';
-
-const Wins = ({ n, of, label }: { n: number; of: number; label: string }) => (
-  <span className="wins" role="img" aria-label={`${label} ${n}/${of}`}>{Array.from({ length: of }, (_, i) => <Star key={i} className={i < n ? 'won' : ''} />)}</span>
-);
 
 export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, onHome, onRules, onAgain, modalOpen }: {
   g: HezMatch; online?: Online; t: Dict; lang: Lang; sound: boolean; hints: boolean; oneTap: boolean; modalOpen: boolean;
@@ -29,15 +25,14 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
   useEffect(() => () => mover.stop(), [mover]);
   const board = useMemo(() => (w ? hezLayout(game, w, h, motion === 'deal', view.drawn) : null), [view, w, h]);
 
-  const chairs = online?.table?.chairs;
-  const avatars = chairs ? chairs.map((c) => c.face) : [0, 1, 2, 3];
-  const names = Array.from({ length: config.seats }, (_, i) => {
-    const c = chairs?.[i];
-    return i === 0 ? t.you : c?.human ? c.name : BOTS[lang][c?.at ?? i] || t.on.computer;
-  });
-  const hand = hands[0];
+  const watching = !!online?.table?.watching;
+  const avatars = avatarsOf(online);
+  const names = namesOf(online, config.seats, t, lang);
+  const hand = watching ? [] : hands[0];
+  // A visitor sees the back of every hand.
+  if (board && watching) for (const c of game.hands[0]) if (board.places[c.id]) board.places[c.id].face = false;
   const playing = game.phase === 'play';
-  const myTurn = playing && turn === 0 && (!online || online.linked);
+  const myTurn = playing && turn === 0 && !watching && (!online || online.linked);
   const [seven, setSeven] = useState<string | null>(null);
   const [refused, setRefused] = useState('');
   const [learned, setLearned] = useState(() => load('learned', false) || !matchMedia('(pointer: coarse)').matches);
@@ -125,7 +120,7 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
 
             {board.seats.map((p, seat) => (
               <SeatFace key={seat} seat={seat} face={avatars[seat]} team={seat ? 1 : 0} on={playing && turn === seat} online={online} t={t} p={p} size={board.avatar}>
-                {seat > 0 && <span className="name" dir="auto">{names[seat]}</span>}
+                {(seat > 0 || watching) && <span className="name" dir="auto">{names[seat]}</span>}
                 {seat > 0 && config.wins > 1 && <Wins n={game.wins[seat]} of={config.wins} label={t.hez.wins} />}
                 {skip?.seat === seat && <span key={`s${view.key}`} className="bubble quick">{t.hez.skipped}</span>}
                 {events.map((e) => e.type === 'last' && e.seat === seat && <span key={`l${view.key}`} className="bubble quick">{t.hez.oneLeft}</span>)}
@@ -135,7 +130,7 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
             {hands.map((x, seat) => seat > 0 && x.length > 0 && <Count key={seat} n={x.length} p={{ x: board.fans[seat].x, y: board.fans[seat].y + board.ch * 0.1 }} label={t.cards} />)}
             {config.wins > 1 && <span className="my-wins" style={at(board.wins)}><Wins n={game.wins[0]} of={config.wins} label={t.hez.wins} /></span>}
             <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
-            {online && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['darba']} />}
+            {online && !watching && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['darba']} />}
 
             <div className="calls" style={at(board.center)} aria-live="polite">
               {playing && (two || skip || suit) && (
@@ -167,24 +162,25 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
 
       {online && !online.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
       {(game.phase === 'roundEnd' || game.phase === 'over') && !modalOpen && (
-        <HezResults key={game.round} game={game} t={t} names={names} avatars={avatars} waiting={online?.waiting ? t.on.waitOthers : online && game.phase === 'over' && !chairs?.[0].host ? t.on.waitHost : ''}
+        <HezResults key={game.round} game={game} t={t} names={names} avatars={avatars} online={online}
           onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
       )}
     </main>
   );
 }
 
-function HezResults({ game, t, names, avatars, waiting, onNext, onAgain, onHome }: {
-  game: HezState; t: Dict; names: string[]; avatars: number[]; waiting: string; onNext: () => void; onAgain: () => void; onHome: () => void;
+function HezResults({ game, t, names, avatars, online, onNext, onAgain, onHome }: {
+  game: HezState; t: Dict; names: string[]; avatars: number[]; online?: Online; onNext: () => void; onAgain: () => void; onHome: () => void;
 }) {
   const [show, setShow] = useState(false);
   useEffect(() => { const id = setTimeout(() => setShow(true), 1000); return () => clearTimeout(id); }, []);
   if (!show) return null;
-  const over = game.phase === 'over', mine = game.winner === 0;
-  const title = over ? (mine ? t.won : t.lost) : mine ? t.hez.roundWon : t.hez.roundTo(names[game.winner!]);
+  const watching = !!online?.table?.watching;
+  const over = game.phase === 'over', mine = game.winner === 0 && !watching;
+  const title = over ? (watching ? t.watch.won(names[game.winner!]) : mine ? t.won : t.lost) : mine ? t.hez.roundWon : t.hez.roundTo(names[game.winner!]);
   const order = names.map((_, i) => i).sort((a, b) => game.wins[b] - game.wins[a] || game.hands[a].length - game.hands[b].length);
   return (
-    <Sheet label={title} festive={over && mine} className={`results ${mine ? 'win' : ''}`}>
+    <Sheet label={title} festive={over && (mine || watching)} className={`results ${mine || (over && watching) ? 'win' : ''}`}>
       <h2><Star className="medal" /><span dir="auto">{title}</span></h2>
       <ol className="ranks">
         {order.map((i) => (
@@ -195,10 +191,7 @@ function HezResults({ game, t, names, avatars, waiting, onNext, onAgain, onHome 
           </li>
         ))}
       </ol>
-      <div className="actions">
-        {waiting ? <p className="wait-note" role="status">{waiting}</p> : <button className="primary" onClick={over ? onAgain : onNext}>{over ? t.again : t.nextRound}</button>}
-        <button className="secondary" onClick={onHome}>{t.home}</button>
-      </div>
+      <EndActions online={online} over={over} t={t} onNext={onNext} onAgain={onAgain} onHome={onHome} />
     </Sheet>
   );
 }

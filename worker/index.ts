@@ -3,11 +3,19 @@ import type { Level } from '../src/game/ai';
 import { cleanHezConfig } from '../src/game/hez';
 import { cleanKantConfig } from '../src/game/kant';
 import { cleanCode, CODE_LENGTH, CODE_LETTERS, type AnyConfig, type ToClient, type ToServer } from '../src/online/protocol';
-import { Room, type RoomState } from './room';
+import { cleanDamaConfig } from '../src/game/dama';
+import { isCupCode, type FromCup, type ToCup } from '../src/online/cup';
+import { CupRoom, type CupState } from './cup';
+import { Room, type Guest, type News, type RoomState } from './room';
 
-interface Env { TABLES: DurableObjectNamespace<Table>; ASSETS: Fetcher }
+interface Env { TABLES: DurableObjectNamespace<Table>; CUPS: DurableObjectNamespace<Cup>; ASSETS: Fetcher }
 
-const newCode = () => [...crypto.getRandomValues(new Uint8Array(CODE_LENGTH))].map((n) => CODE_LETTERS[n % CODE_LETTERS.length]).join('');
+/** Tournament codes start with T and table codes never do. */
+const newCode = (cup: boolean): string => {
+  const c = letters();
+  return cup ? `T${c.slice(1)}` : c[0] === 'T' ? newCode(cup) : c;
+};
+const letters = () => [...crypto.getRandomValues(new Uint8Array(CODE_LENGTH))].map((n) => CODE_LETTERS[n % CODE_LETTERS.length]).join('');
 
 export default {
   async fetch(req, env): Promise<Response> {
@@ -18,14 +26,16 @@ export default {
     const origin = req.headers.get('Origin');
     if (origin && new URL(origin).host !== url.host) return new Response('Forbidden', { status: 403 });
 
-    if (url.pathname === '/api/tables' && req.method === 'POST') {
+    if ((url.pathname === '/api/tables' || url.pathname === '/api/cups') && req.method === 'POST') {
       const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
       if (!body) return new Response('Bad request', { status: 400 });
-      const config: AnyConfig = body.game === 'kant' ? cleanKantConfig(body) : body.game === 'hez' ? cleanHezConfig(body) : { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
+      const cup = url.pathname === '/api/cups';
+      if (cup) body.seats = 2;
+      const config: AnyConfig = body.game === 'dama' ? cleanDamaConfig(body) : body.game === 'kant' && !cup ? cleanKantConfig(body) : body.game === 'hez' ? cleanHezConfig(body) : { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
       const level: Level = body.level === 'easy' || body.level === 'hard' ? body.level : 'normal';
       for (let i = 0; i < 5; i++) {
-        const code = newCode();
-        if (await env.TABLES.get(env.TABLES.idFromName(code)).open(code, config, level)) return Response.json({ code });
+        const code = newCode(cup);
+        if (cup ? await env.CUPS.get(env.CUPS.idFromName(code)).open(code, config, level) : await env.TABLES.get(env.TABLES.idFromName(code)).open(code, config, level)) return Response.json({ code });
       }
       return new Response('Busy', { status: 503 });
     }
@@ -34,6 +44,8 @@ export default {
     if (code && cleanCode(code) === code && code.length === CODE_LENGTH && req.headers.get('Upgrade') === 'websocket') {
       return env.TABLES.get(env.TABLES.idFromName(code)).fetch(req);
     }
+    const cup = url.pathname.match(/^\/api\/cups\/([A-Z0-9]+)$/)?.[1];
+    if (cup && cleanCode(cup) === cup && cup.length === CODE_LENGTH && isCupCode(cup) && req.headers.get('Upgrade') === 'websocket') return env.CUPS.get(env.CUPS.idFromName(cup)).fetch(req);
     if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
     return env.ASSETS.fetch(req);
   },
@@ -59,13 +71,20 @@ export class Table extends DurableObject<Env> {
   }
   private async save() {
     if (!this.room) return;
+    const news = this.room.news();
+    let retry = false;
+    if (news) {
+      const { code, cup } = this.room.s;
+      // If the tournament cannot be reached, try again in a moment.
+      try { await this.env.CUPS.get(this.env.CUPS.idFromName(cup!.code)).result(code, news); this.room.told(news); } catch (e) { retry = true; console.error('cup', e); }
+    }
     await this.ctx.storage.put('room', this.room.s);
-    if (this.room.s.due) await this.ctx.storage.setAlarm(this.room.s.due.at);
+    if (this.room.s.due) await this.ctx.storage.setAlarm(retry ? Math.min(Date.now() + 5000, this.room.s.due.at) : this.room.s.due.at);
   }
 
-  async open(code: string, config: AnyConfig, level: Level): Promise<boolean> {
+  async open(code: string, config: AnyConfig, level: Level, cup?: { code: string; players: Guest[] }): Promise<boolean> {
     if (this.room) return false;
-    this.room = this.wrap(Room.create(code, config, level, Date.now()));
+    this.room = this.wrap(Room.create(code, config, level, Date.now(), cup));
     await this.save();
     return true;
   }
@@ -96,7 +115,7 @@ export class Table extends DurableObject<Env> {
         old.close(4001, 'replaced');
       }
       ws.serializeAttachment(msg.token);
-      if (!this.room.hello(msg.token, String(msg.name ?? ''), msg.face, now)) { ws.serializeAttachment(null); ws.close(4003, 'full'); }
+      if (!this.room.hello(msg.token, String(msg.name ?? ''), msg.face, now, msg.watch === true)) { ws.serializeAttachment(null); ws.close(4003, 'full'); }
     } else if (token) this.room.message(token, msg, now);
     await this.save();
   }
@@ -116,6 +135,89 @@ export class Table extends DurableObject<Env> {
     if (this.room.tick(Date.now())) return this.save();
     for (const ws of this.ctx.getWebSockets()) ws.close(4004, 'closed');
     this.room = null;
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+/** One Durable Object per tournament. It opens the tables and keeps the board. */
+export class Cup extends DurableObject<Env> {
+  private cup: CupRoom | null = null;
+  private busy = false;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    void ctx.blockConcurrencyWhile(async () => {
+      const saved = await ctx.storage.get<CupState>('cup');
+      if (saved) this.cup = this.wrap(saved);
+    });
+  }
+  private who = (ws: WebSocket) => ws.deserializeAttachment() as Guest | null;
+  private open_ = () => this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN && this.who(ws));
+  private wrap(state: CupState) {
+    const send = (token: string, msg: FromCup) => { for (const ws of this.open_()) if (this.who(ws)!.token === token) try { ws.send(JSON.stringify(msg)); } catch { /* closing */ } };
+    return new CupRoom(state, send, () => [...new Set(this.open_().map((ws) => this.who(ws)!.token))]);
+  }
+  private async save() {
+    if (!this.cup) return;
+    await this.ctx.storage.put('cup', this.cup.s);
+    await this.ctx.storage.setAlarm(Date.now() + 12 * 3600_000);
+  }
+  /** Gives a table to every match that is ready. */
+  private async deal() {
+    if (!this.cup || this.busy) return;
+    this.busy = true;
+    try {
+      // Results can arrive while a table is being opened, so look again until nothing is left.
+      for (let m = this.cup.waiting()[0]; m; m = this.cup.waiting()[0]) {
+        const { config, level, players, code } = this.cup.s, table = newCode(false);
+        if (!(await this.env.TABLES.get(this.env.TABLES.idFromName(table)).open(table, config, level, { code, players: m.p.map((i) => players[i!]) }))) continue;
+        m.table = table;
+        await this.save();
+        this.cup.tell();
+      }
+    } finally { this.busy = false; }
+  }
+
+  async open(code: string, config: AnyConfig, level: Level): Promise<boolean> {
+    if (this.cup) return false;
+    this.cup = this.wrap(CupRoom.create(code, config, level));
+    await this.save();
+    return true;
+  }
+  async result(table: string, news: News) {
+    if (!this.cup) return;
+    this.cup.result(table, news.score, news.winner);
+    await this.save();
+    await this.deal();
+  }
+  async fetch(): Promise<Response> {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    if (!this.cup) { server.send(JSON.stringify({ t: 'error', code: 'missing' } satisfies FromCup)); server.close(4004, 'missing'); }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+  async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
+    if (!this.cup || typeof raw !== 'string' || raw.length > 400) return;
+    let msg: ToCup;
+    try { msg = JSON.parse(raw) as ToCup; } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
+    const who = this.who(ws);
+    if (msg.t === 'hello') {
+      if (who || typeof msg.token !== 'string' || !/^[\w-]{20,40}$/.test(msg.token)) return;
+      if (this.open_().length >= 100) { ws.send(JSON.stringify({ t: 'error', code: 'full' } satisfies FromCup)); return ws.close(4003, 'full'); }
+      ws.serializeAttachment({ token: msg.token, name: String(msg.name ?? '').slice(0, 40), face: Number.isInteger(msg.face) ? msg.face : 0 } satisfies Guest);
+      this.cup.hello(msg.token, String(msg.name ?? ''), msg.face, msg.watch === true);
+    } else if (who) this.cup.message(who.token, msg, who);
+    await this.save();
+    await this.deal();
+  }
+  async webSocketClose(ws: WebSocket) { ws.serializeAttachment(null); this.cup?.tell(); }
+  async webSocketError(ws: WebSocket) { ws.serializeAttachment(null); this.cup?.tell(); }
+  async alarm() {
+    if (!this.cup) return;
+    if (this.open_().length) return this.save();
+    this.cup = null;
     await this.ctx.storage.deleteAll();
   }
 }

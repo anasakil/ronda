@@ -1,5 +1,7 @@
 /** Rule section. Each example: played card, cards on the table or in hand, caption, points. */
-export interface Section { title: string; text: string; ex: [string, string, string, string?][] }
+export interface Section { title: string; text: string; ex: [string, string, string, string?][];
+  /** Dama: a piece of the board and its caption. See MiniBoard. */
+  boards?: [string, string][] }
 export type Lang = 'fr' | 'en' | 'ar';
 
 const fr = {
@@ -38,10 +40,33 @@ const fr = {
       { title: 'Gagner', text: 'Le premier sans carte gagne la manche, même avec un 1, un 2 ou un 7. Le premier à 3 manches gagne la partie. Vous pouvez choisir 1 ou 5 dans les réglages.', ex: [] },
     ] as Section[],
   },
+  dama: {
+    name: 'Dama', man: 'Pion', dame: 'Dame', target: 'Manches à gagner', invite: 'Viens jouer à la dama avec moi :', nfakh: 'Nfakh : souffler le pion qui oublie de prendre', hints: 'Montrer les prises',
+    mustTake: 'Vous devez prendre', stuck: 'Ce pion est bloqué', where: 'Où va-t-il ?', blow: 'Nfakh !', nothing: 'Rien à souffler', run: 'Rafle', draw: 'Manche nulle',
+    left: (n: number) => (n === 1 ? '1 pion restant' : `${n} pions restants`), blocked: (n: number) => (n === 1 ? '1 pion, bloqué' : `${n} pions, bloqués`), none: 'Plus de pions',
+    intro: 'La dama des cafés marocains : 8 cases sur 8, 12 capsules chacun. Prenez toutes celles de l’autre, ou bloquez-le.',
+    sections: [
+      { title: 'Avancer', text: 'Un pion avance d’une case en diagonale, toujours vers l’avant. Touchez un pion puis une case, ou glissez-le.', ex: [], boards: [['.o.o|..a.|....', 'Deux cases possibles']] },
+      { title: 'Prendre', text: 'Sautez le pion adverse s’il y a une case vide juste derrière. La prise se fait vers l’avant, et elle continue tant qu’il reste un pion à sauter.', ex: [], boards: [['..o.|.x..|a...', 'Une prise'], ['....o|...x.|..o..|.x...|a....', 'Une rafle de 2']] },
+      { title: 'La plus grande prise', text: 'Prendre est obligatoire. Si vous avez le choix, prenez le chemin qui ramasse le plus de pions.', ex: [] },
+      { title: 'La dame', text: 'Un pion qui atteint la dernière rangée est retourné : c’est une dame, et le tour s’arrête. Elle va aussi loin qu’elle veut, en avant et en arrière, et prend de loin.', ex: [], boards: [['....o|...o.|..x..|.....|A....', 'Elle prend de loin et choisit sa case']] },
+      { title: 'Nfakh', text: 'L’autre a oublié de prendre, ou n’a pas pris le plus ? Touchez Nfakh à votre tour : son pion est soufflé, puis vous jouez. Si vous jouez sans rien dire, c’est pardonné. Sans cette règle, le jeu oblige simplement à prendre.', ex: [] },
+      { title: 'Gagner', text: 'La manche est à celui qui prend tous les pions, ou qui bloque l’autre. Elle est nulle après 40 coups de dames sans prise, ou si la même position revient 3 fois. En tournoi, si la manche suivante est nulle aussi, le plus de pions gagne, et une dame en vaut 3.', ex: [] },
+    ] as Section[],
+  },
+  watch: { open: 'Regarder', you: 'Vous regardez', count: 'Visiteurs', next: 'La manche suivante arrive', stop: 'Ne plus regarder', won: (n: string) => `${n} gagne`, sit: 'Prendre la place libre', waiting: 'La partie va commencer' },
+  cup: {
+    name: 'Tournoi', one: 'Une table', create: 'Créer un tournoi', hint: 'De 2 à 16 joueurs, 1 contre 1. Le perdant sort, puis regarde les autres.', invite: 'Viens jouer notre tournoi :', code: 'Code du tournoi', players: (n: number) => (n === 1 ? '1 joueur' : `${n} joueurs`),
+    join: 'Participer', start: 'Lancer le tournoi', need: 'Il faut au moins 2 joueurs', waitHost: 'L’hôte va lancer le tournoi',
+    stage: (left: number) => (['Finale', 'Demi-finales', 'Quarts de finale', 'Huitièmes de finale'][left] ?? ''), live: 'En direct', soon: 'À venir', bye: 'Qualifié d’office', forfeit: 'Forfait',
+    yours: (n: string) => `Votre match contre ${n}`, play: 'Jouer mon match', through: 'Qualifié ! Votre prochain match attend un adversaire.', out: 'Votre tournoi est fini. Merci d’avoir joué !', champion: 'Champion', youWin: 'Vous gagnez le tournoi !',
+    versus: 'contre', see: (a: string, b: string) => `Regarder ${a} contre ${b}`, board: 'Voir le tournoi', again: 'Nouveau tournoi', leave: 'Quitter le tournoi', ready: 'Votre match est prêt', walkover: (n: string) => `${n} passe, l’adversaire n’est pas venu`, waitOther: 'En attente de l’adversaire…',
+    missing: 'Ce tournoi n’existe plus. Demandez un nouveau lien.', failed: 'Le tournoi n’a pas pu s’ouvrir. Vérifiez la connexion et réessayez.',
+  },
   kant: {
     name: 'Kant Copy', always: 'Toujours 2 contre 2', hints: 'Montrer les cartes utiles', invite: 'Viens jouer à Kant Copy avec moi :',
     signs: { wink: 'Clin d’œil', tongue: 'Langue', brow: 'Sourcil', grin: 'Grand sourire', sleep: 'Yeux fermés', kiss: 'Bisou' }, signsLabel: 'Faire un signe', secret: 'votre signe secret', yourSign: 'Votre signe secret',
-    swap: 'Échangez une carte', pickTable: 'Prenez au milieu', pickHand: 'Donnez une carte', youHave: 'Kant ! Faites le signe', votes: (n: number) => `Changer : ${n} sur 4`, change: 'Changer',
+    all: 'Tous jouent ensemble', swap: 'Échangez une carte', pickTable: 'Prenez au milieu', pickHand: 'Donnez une carte', youHave: 'Kant ! Faites le signe', votes: (n: number) => `Changer : ${n} sur 4`, change: 'Changer',
     kantHelp: 'mon partenaire', copyHelp: 'un adversaire', pointUs: (n: number) => `+${n} pour vous`, pointThem: (n: number) => `+${n} pour eux`,
     why: (n: string, call: string, ok: boolean) => `${n} : « ${call} », ${ok ? 'bien vu' : 'raté'}`,
     intro: 'Deux équipes de deux, et pas de tour : tout le monde joue en même temps. Réunissez 4 cartes du même numéro et prévenez votre partenaire en secret.',
@@ -109,10 +134,33 @@ const en: Dict = {
       { title: 'Winning', text: 'The first player with no cards wins the round, even with a 1, a 2 or a 7. The first to 3 rounds wins the match. You can choose 1 or 5 in the settings.', ex: [] },
     ],
   },
+  dama: {
+    name: 'Dama', man: 'Man', dame: 'Dame', target: 'Rounds to win', invite: 'Come and play dama with me:', nfakh: 'Nfakh: blow away a man that forgets to take', hints: 'Show captures',
+    mustTake: 'You must take', stuck: 'This man cannot move', where: 'Where to?', blow: 'Nfakh!', nothing: 'Nothing to blow', run: 'In one go', draw: 'Round drawn',
+    left: (n) => (n === 1 ? '1 man left' : `${n} men left`), blocked: (n) => (n === 1 ? '1 man, blocked' : `${n} men, blocked`), none: 'No men left',
+    intro: 'The dama of Moroccan cafés: 8 by 8 squares, 12 bottle caps each. Take all of theirs, or leave them no move.',
+    sections: [
+      { title: 'Moving', text: 'A man moves one square diagonally, always forwards. Tap a man then a square, or drag it.', ex: [], boards: [['.o.o|..a.|....', 'Two squares to choose from']] },
+      { title: 'Taking', text: 'Jump over an enemy man when the square right behind it is empty. Men take forwards, and go on as long as there is another one to jump.', ex: [], boards: [['..o.|.x..|a...', 'One capture'], ['....o|...x.|..o..|.x...|a....', 'Two in one go']] },
+      { title: 'The biggest capture', text: 'Taking is compulsory. When you have a choice, take the way that picks up the most men.', ex: [] },
+      { title: 'The dame', text: 'A man that reaches the last row is turned over: it is a dame, and the turn ends. It goes as far as it likes, forwards and backwards, and takes from far away.', ex: [], boards: [['....o|...o.|..x..|.....|A....', 'It takes from afar and picks its square']] },
+      { title: 'Nfakh', text: 'Did they forget to take, or not take the most? Tap Nfakh on your turn: their man is blown away, then you play. If you play without saying anything, it is forgiven. Without this rule, the game simply makes you take.', ex: [] },
+      { title: 'Winning', text: 'The round goes to whoever takes every man, or leaves the other without a move. It is drawn after 40 dame moves without a capture, or when the same position comes back 3 times. In a tournament, if the next round is drawn as well, the most men wins, and a dame counts as 3.', ex: [] },
+    ],
+  },
+  watch: { open: 'Watch', you: 'You are watching', count: 'Visitors', next: 'The next round is coming', stop: 'Stop watching', won: (n) => `${n} wins`, sit: 'Take the free seat', waiting: 'The match is about to start' },
+  cup: {
+    name: 'Tournament', one: 'One table', create: 'Create a tournament', hint: '2 to 16 players, 1 against 1. The loser is out, then watches the others.', invite: 'Come and play our tournament:', code: 'Tournament code', players: (n) => (n === 1 ? '1 player' : `${n} players`),
+    join: 'Take part', start: 'Start the tournament', need: 'At least 2 players are needed', waitHost: 'The host will start the tournament',
+    stage: (left) => (['Final', 'Semi-finals', 'Quarter-finals', 'Round of 16'][left] ?? ''), live: 'Live', soon: 'To come', bye: 'Straight through', forfeit: 'No-show',
+    yours: (n) => `Your match against ${n}`, play: 'Play my match', through: 'You are through! Your next match is waiting for an opponent.', out: 'Your tournament is over. Thank you for playing!', champion: 'Champion', youWin: 'You win the tournament!',
+    versus: 'against', see: (a, b) => `Watch ${a} against ${b}`, board: 'See the tournament', again: 'New tournament', leave: 'Leave the tournament', ready: 'Your match is ready', walkover: (n) => `${n} goes through, the opponent did not come`, waitOther: 'Waiting for your opponent…',
+    missing: 'This tournament no longer exists. Ask for a new link.', failed: 'The tournament could not be opened. Check your connection and try again.',
+  },
   kant: {
     name: 'Kant Copy', always: 'Always 2 against 2', hints: 'Show useful cards', invite: 'Come and play Kant Copy with me:',
     signs: { wink: 'Wink', tongue: 'Tongue', brow: 'Eyebrow', grin: 'Big smile', sleep: 'Eyes shut', kiss: 'Kiss' }, signsLabel: 'Make a sign', secret: 'your secret sign', yourSign: 'Your secret sign',
-    swap: 'Swap a card', pickTable: 'Take one from the middle', pickHand: 'Give one card', youHave: 'Kant! Make your sign', votes: (n) => `Change: ${n} of 4`, change: 'Change',
+    all: 'Everyone plays at once', swap: 'Swap a card', pickTable: 'Take one from the middle', pickHand: 'Give one card', youHave: 'Kant! Make your sign', votes: (n) => `Change: ${n} of 4`, change: 'Change',
     kantHelp: 'my partner', copyHelp: 'an opponent', pointUs: (n) => `+${n} for you`, pointThem: (n) => `+${n} for them`,
     why: (n, call, ok) => `${n}: “${call}”, ${ok ? 'well spotted' : 'wrong'}`,
     intro: 'Two teams of two, and no turns: everyone plays at the same time. Collect 4 cards of the same number and tell your partner in secret.',
@@ -179,10 +227,33 @@ const ar: Dict = {
       { title: 'الربحة', text: 'اللول لي سالا الكارطة كيربح الجولة، واخا ب 1 ولا 2 ولا 7. اللول لي وصل ل 3 جولات كيربح اللعبة. تقدر تختار 1 ولا 5 فالإعدادات.', ex: [] },
     ],
   },
+  dama: {
+    name: 'الضامة', man: 'بيدق', dame: 'ضامة', target: 'شحال من جولة للربحة', invite: 'أجي نلعبو الضامة:', nfakh: 'النفخ: نفخ البيدق لي نسى ما كلاش', hints: 'بيّن الماكلة',
+    mustTake: 'خاصك تاكل', stuck: 'هاد البيدق محصور', where: 'فين غادي؟', blow: 'نفخ!', nothing: 'ما كاين ما تنفخ', run: 'فمرة وحدة', draw: 'تعادل',
+    left: (n) => (n === 1 ? 'باقي بيدق واحد' : `باقين ${n} بيادق`), blocked: (n) => (n === 1 ? 'بيدق واحد محصور' : `${n} بيادق محصورين`), none: 'ما بقا والو',
+    intro: 'الضامة د القهاوي المغربية: 8 على 8، وكل واحد عندو 12 غطا. كول كاع ديال الخصم، ولا حصرو.',
+    sections: [
+      { title: 'المشية', text: 'البيدق كيتقدم بخانة وحدة بالقطر، وديما للقدام. ورك على البيدق ومن بعد على الخانة، ولا جرو.', ex: [], boards: [['.o.o|..a.|....', 'جوج خانات ممكنين']] },
+      { title: 'الماكلة', text: 'نقز فوق بيدق الخصم إلا كانت الخانة لي موراه خاوية. البيدق كياكل للقدام، وكيكمل ما حد باقي ما يتكال.', ex: [], boards: [['..o.|.x..|a...', 'ماكلة وحدة'], ['....o|...x.|..o..|.x...|a....', 'جوج فمرة وحدة']] },
+      { title: 'الماكلة الكبيرة', text: 'الماكلة ضرورية. إلا كان عندك الاختيار، خود الطريق لي فيها كتر د البيادق.', ex: [] },
+      { title: 'الضامة', text: 'البيدق لي وصل للسطر اللخر كيتقلب وكيولي ضامة، وكتسالي النوبة. كتمشي قد ما بغات، للقدام وللور، وكتاكل من بعيد.', ex: [], boards: [['....o|...o.|..x..|.....|A....', 'كتاكل من بعيد وكتختار فين تنزل']] },
+      { title: 'النفخ', text: 'الخصم نسى ما كلاش، ولا ما كلاش الكتر؟ ورك على نفخ فالنوبة ديالك: كيتحيد البيدق ديالو، ومن بعد كتلعب نتا. إلا لعبتي بلا ما تگول والو، راك سمحتي ليه. بلا هاد القانون، اللعبة كتلزمك تاكل وصافي.', ex: [] },
+      { title: 'الربحة', text: 'كيربح الجولة لي كلا كاع البيادق، ولا حصر الخصم. كتكون تعادل من بعد 40 مشية د الضامة بلا ماكلة، ولا إلا تعاودات نفس الوضعية 3 مرات. فالتورنوا، إلا كانت حتى الجولة الجاية تعادل، كيربح لي عندو كتر د البيادق، والضامة كتحسب ب 3.', ex: [] },
+    ],
+  },
+  watch: { open: 'تفرج', you: 'راك كتتفرج', count: 'المتفرجين', next: 'الجولة الجاية قريبة', stop: 'خرج', won: (n) => `${n} ربح`, sit: 'خود البلاصة الخاوية', waiting: 'اللعبة قريب تبدا' },
+  cup: {
+    name: 'تورنوا', one: 'طابلة وحدة', create: 'دير تورنوا', hint: 'من 2 حتى ل 16 لاعب، واحد ضد واحد. لي خسر كيخرج ومن بعد كيتفرج فالآخرين.', invite: 'أجي للتورنوا ديالنا:', code: 'كود التورنوا', players: (n) => (n === 1 ? 'لاعب واحد' : `${n} لاعبين`),
+    join: 'شارك', start: 'بدا التورنوا', need: 'خاص على الأقل جوج لاعبين', waitHost: 'مول التورنوا غادي يبداه',
+    stage: (left) => (['الفينال', 'نص الفينال', 'ربع الفينال', 'ثمن الفينال'][left] ?? ''), live: 'مباشر', soon: 'من بعد', bye: 'داز نيشان', forfeit: 'ما جاش',
+    yours: (n) => `الماتش ديالك ضد ${n}`, play: 'لعب الماتش ديالي', through: 'دزتي! الماتش الجاي كيتسنى الخصم.', out: 'سالا التورنوا ديالك. شكرا حيت لعبتي!', champion: 'البطل', youWin: 'ربحتي التورنوا!',
+    versus: 'ضد', see: (a, b) => `تفرج ف ${a} ضد ${b}`, board: 'شوف التورنوا', again: 'تورنوا جديد', leave: 'خرج من التورنوا', ready: 'الماتش ديالك واجد', walkover: (n) => `${n} داز، الخصم ما جاش`, waitOther: 'كنتسناو الخصم…',
+    missing: 'هاد التورنوا ما بقاش. طلب ليان جديد.', failed: 'التورنوا ما بغاش يتحل. شوف الكونيكسيون وعاود.',
+  },
   kant: {
     name: 'كانت كوبي', always: 'ديما جوج ضد جوج', hints: 'بيّن الكارطة لي تنفعك', invite: 'أجي نلعبو كانت كوبي:',
     signs: { wink: 'غمزة', tongue: 'اللسان', brow: 'الحاجب', grin: 'ضحكة كبيرة', sleep: 'سد عينيك', kiss: 'بوسة' }, signsLabel: 'دير إشارة', secret: 'الإشارة السرية ديالكم', yourSign: 'الإشارة السرية ديالكم',
-    swap: 'بدل كارطة', pickTable: 'خود من الوسط', pickHand: 'عطي كارطة', youHave: 'كانت! دير الإشارة', votes: (n) => `التبديل: ${n} من 4`, change: 'بدل',
+    all: 'كلشي كيلعب فنفس الوقت', swap: 'بدل كارطة', pickTable: 'خود من الوسط', pickHand: 'عطي كارطة', youHave: 'كانت! دير الإشارة', votes: (n) => `التبديل: ${n} من 4`, change: 'بدل',
     kantHelp: 'صاحبي', copyHelp: 'واحد من الخصوم', pointUs: (n) => `+${n} ليكم`, pointThem: (n) => `+${n} ليهم`,
     why: (n, call, ok) => `${n}: «${call === 'Kant' ? 'كانت' : 'كوبي'}»، ${ok ? 'صحيحة' : 'غلط'}`,
     intro: 'جوج فرق، كل فرقة فيها جوج، وما كاينش النوبة: كلشي كيلعب فنفس الوقت. جمع 4 د الكارطات بنفس الرقم وعلم صاحبك فالسر.',

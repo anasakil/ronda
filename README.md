@@ -1,9 +1,10 @@
 # Ronda
 
-Three Moroccan card games in the browser, against the computer or online with friends, in French, English and Darija:
+Four Moroccan games in the browser, against the computer or online with friends, in French, English and Darija:
 
 - **Ronda**: 1 against 1 or 2 against 2, to 21 or 41 points.
 - **Hez 2** (hez jouj): 2 to 4 players, each for themselves, first to 1, 3 or 5 rounds.
+- **Dama** (الضامة): 1 against 1, 8 by 8, flying dames, nfakh as an option, first to 1, 2 or 3 rounds.
 - **Kant Copy**: 2 against 2, in real time, with a secret sign between partners, to 3, 5 or 7 points.
 
 ## Run
@@ -28,6 +29,9 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 - The server deals, checks every move and counts the points. A player only ever receives their own cards.
 - A private key in the browser gives a player their chair back after a refresh or a lost connection.
 - 25 seconds per turn, then the computer plays that card. It also plays for empty chairs and absent players.
+- Anyone else with the link, or who chooses "Watch", is a visitor (up to 40 per table). Visitors never receive a hand, a hidden card or a secret sign, and their messages are ignored.
+- **Tournament:** 2 to 16 players, 1 against 1, for Dama, Ronda and Hez 2. One Durable Object (`Cup`) holds the board and opens a table for each match. Players who are out, or waiting, can watch any live match. Codes start with `T`. Whoever does not come within 60 seconds loses the match.
+- 45 seconds per turn in dama.
 - A table is deleted after 30 minutes with nobody connected.
 - "Play with friends" is hidden when the page is hosted without this server, for example as a plain static site.
 
@@ -40,6 +44,10 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/game/kant.ts` | Kant Copy: rules, computer players and what is due when. |
 | `src/ui/KantTable.tsx`, `useKant.ts`, `kantLayout.ts` | Kant Copy on screen. |
 | `src/ui/HezTable.tsx`, `useHez.ts`, `hezLayout.ts` | Hez 2 on screen. `parts.tsx` holds what both games share. |
+| `src/game/dama.ts` | Dama: rules and computer player. |
+| `src/ui/DamaTable.tsx`, `useDama.ts`, `damaLayout.ts`, `capArt.tsx` | Dama on screen. |
+| `src/ui/Cup.tsx`, `useCup.ts`, `src/online/cup.ts`, `worker/cup.ts` | Tournament: page, connection, messages, board. |
+| `src/online/watch.ts` | What a visitor may see. |
 | `src/ui/layout.ts` | Position of every card for a screen size. Pure maths. |
 | `src/ui/motion.ts` | Card movement: one spring engine, no CSS animation on cards. |
 | `src/ui/useGame.ts` | Match flow and timing. |
@@ -104,3 +112,14 @@ Only use artwork you have the right to publish.
 ## Card artwork
 
 See `src/assets/cards/LICENSE.md` for where each card comes from.
+
+## Dama rules used
+
+Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama apps. Houses differ; these are the choices made:
+
+- 8 by 8, 12 caps each on the dark squares. Men move and take forwards only. The dame flies, and takes from any distance.
+- Taking is compulsory and the longest capture comes first. Taken caps leave the board at the end of the run.
+- A man that reaches the last row is turned over and the turn ends there.
+- **Nfakh** (on by default): the game lets you forget a capture, and the opponent may blow away that cap, then plays. Without it, only the right captures can be played.
+- Win by taking everything or by leaving no move.
+- Own choices, not found in the sources: a draw after 40 dame moves without a capture or three times the same position. In a tournament, after a second draw in a row the most caps wins (a dame counts as 3), then whoever did not begin.

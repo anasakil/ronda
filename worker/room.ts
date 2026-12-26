@@ -7,11 +7,15 @@ import { afterKant, dealKant, isKant, isKantConfig, KANT_TIME, kantDealTime, kan
 import { kantFrom } from '../src/online/kantView';
 import { hezEventsFrom, hezFrom } from '../src/online/hezView';
 import { cleanName, FACES, PHRASES, type AnyConfig, type AnyGame, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
+import { chooseDama, DAMA_TIME, damaShown, flipDama, flipMove, isDama, isDamaConfig, moveDama, newDama, nextDamaRound, settleDama, type DamaMove, type DamaState } from '../src/game/dama';
+import { blind } from '../src/online/watch';
 import { eventsFrom, viewFrom } from '../src/online/view';
 
-export const LIMIT = { turn: 25_000, away: 5_000, bot: 750, next: 20_000, empty: 30 * 60_000, idle: 3 * 3600_000 };
+export const LIMIT = { turn: 25_000, think: 45_000, show: 60_000, watchers: 40, done: 10 * 60_000, away: 5_000, bot: 750, next: 20_000, empty: 30 * 60_000, idle: 3 * 3600_000 };
 
 interface Chair { token: string | null; name: string; face: number }
+export interface Guest { token: string; name: string; face: number }
+export interface News { score: [number, number]; winner: 0 | 1 | null }
 export interface RoomState {
   code: string;
   config: AnyConfig;
@@ -22,8 +26,11 @@ export interface RoomState {
   /** Kant Copy: what the computer players are about to do. */
   plan?: KantPlan;
   ready: number[];
+  watchers?: Guest[];
+  /** A tournament match: the chairs are reserved, and the tournament is told the score. */
+  cup?: { code: string; walkover: 0 | 1 | null; told: string };
   /** The next thing the server does by itself. */
-  due: { at: number; what: 'deal' | 'move' | 'next' | 'close' } | null;
+  due: { at: number; what: 'deal' | 'move' | 'next' | 'start' | 'close' } | null;
 }
 
 /**
@@ -39,23 +46,26 @@ export class Room {
     private rng: Rng = Math.random,
   ) {}
 
-  static create(code: string, config: AnyConfig, level: Level, now: number): RoomState {
+  static create(code: string, config: AnyConfig, level: Level, now: number, cup?: { code: string; players: Guest[] }): RoomState {
     return {
       code, config, level, host: null, game: null, ready: [],
-      chairs: Array.from({ length: config.seats }, () => ({ token: null, name: '', face: 0 })),
-      due: { at: now + LIMIT.empty, what: 'close' },
+      chairs: cup ? cup.players.map((p) => ({ ...p })) : Array.from({ length: config.seats }, () => ({ token: null, name: '', face: 0 })),
+      watchers: [], cup: cup && { code: cup.code, walkover: null, told: '' },
+      due: cup ? { at: now + LIMIT.show, what: 'start' } : { at: now + LIMIT.empty, what: 'close' },
     };
   }
 
   private at = (token: string) => this.s.chairs.findIndex((c) => c.token === token);
   private present = (i: number) => { const { token } = this.s.chairs[i]; return token !== null && this.online(token); };
-  private look = (seat: number) => { const g = this.s.game!; return isKant(g) ? kantFrom(g, seat) : isHez(g) ? hezFrom(g, seat) : viewFrom(g, seat); };
-  private anyone = () => this.s.chairs.some((_, i) => this.present(i));
+  private look = (seat: number) => { const g = this.s.game!; return isDama(g) ? (seat ? flipDama(g) : { ...g, seen: [] }) : isKant(g) ? kantFrom(g, seat) : isHez(g) ? hezFrom(g, seat) : viewFrom(g, seat); };
+  /** A tournament match goes on even if both players are gone: the others are waiting for the result. */
+  private alive = () => !!this.s.cup || this.s.chairs.some((_, i) => this.present(i));
 
-  private info(seat: number): TableInfo {
+  private info(seat: number, watching = false): TableInfo {
     const n = this.s.chairs.length;
     return {
-      code: this.s.code, config: this.s.config, level: this.s.level, status: this.s.game ? 'play' : 'lobby',
+      code: this.s.code, config: this.s.config, level: this.s.level, status: this.s.game ? 'play' : 'lobby', watching, watchers: this.s.watchers?.length ?? 0, cup: this.s.cup?.code ?? null,
+      walkover: this.s.cup && this.s.cup.walkover !== null ? (this.s.cup.walkover - seat + n) % n : null,
       chairs: this.s.chairs.map((_, i) => {
         const at = (seat + i) % n, c = this.s.chairs[at];
         return { at, face: c.token ? c.face : at, name: c.name, human: c.token !== null, connected: this.present(at), host: c.token !== null && c.token === this.s.host };
@@ -64,27 +74,43 @@ export class Room {
   }
   private each(make: (seat: number) => ToClient) {
     this.s.chairs.forEach((c, i) => { if (c.token && this.online(c.token)) this.send(c.token, make(i)); });
+    for (const w of this.s.watchers ?? []) {
+      const m = make(0);
+      this.send(w.token, m.t === 'table' ? { t: 'table', table: this.info(0, true) } : 'game' in m && m.game ? { ...m, game: blind(m.game) } as ToClient : m);
+    }
   }
   private tellTable() { this.each((i) => ({ t: 'table', table: this.info(i) })); }
   private sync(token: string, now: number) {
-    const seat = this.at(token);
+    const seat = Math.max(0, this.at(token)), watching = this.at(token) < 0;
     const { game, due } = this.s;
     const timed = game?.phase === 'play' && !isKant(game) && due?.what === 'move' && this.present(game.turn);
-    this.send(token, { t: 'sync', table: this.info(seat), game: game && this.look(seat), limit: timed ? Math.max(0, due!.at - now) : null });
+    this.send(token, { t: 'sync', table: this.info(seat, watching), game: game && (watching ? blind(this.look(seat)) : this.look(seat)), limit: timed ? Math.max(0, due!.at - now) : null });
   }
 
   /** Returns false when the socket should be closed. */
-  hello(token: string, rawName: string, rawFace: unknown, now: number): boolean {
+  hello(token: string, rawName: string, rawFace: unknown, now: number, watch = false): boolean {
     let seat = this.at(token);
     if (seat < 0) {
       seat = this.s.chairs.findIndex((c) => c.token === null);
-      if (seat < 0) { this.send(token, { t: 'error', code: 'full' }); return false; }
+      // Every chair is taken, or the person only wants to look: a place on the bench.
+      if (watch || seat < 0) {
+        const bench = (this.s.watchers ?? []).filter((w) => w.token !== token);
+        if (bench.length >= LIMIT.watchers) { this.send(token, { t: 'error', code: 'full' }); return false; }
+        this.s.watchers = [...bench, { token, name: cleanName(rawName) || '?', face: Number.isInteger(rawFace) ? (rawFace as number) : 0 }];
+        this.sync(token, now);
+        this.tellTable();
+        return true;
+      }
+      this.s.watchers = this.s.watchers?.filter((w) => w.token !== token);
       this.s.chairs[seat].token = token;
     }
     this.s.chairs[seat].name = cleanName(rawName) || this.s.chairs[seat].name || '?';
     this.s.chairs[seat].face = Number.isInteger(rawFace) && (rawFace as number) >= 0 && (rawFace as number) < FACES ? (rawFace as number) : seat;
-    this.s.host ??= token;
-    if (!this.s.game) this.s.due = { at: now + LIMIT.idle, what: 'close' };
+    if (this.s.cup) {
+      if (!this.s.game && this.s.due?.what === 'start' && this.s.chairs.every((_, i) => this.present(i))) this.s.due = { at: Math.min(this.s.due.at, now + 2500), what: 'start' };
+    } else this.s.host ??= token;
+    if (this.s.cup && !this.s.game) { /* waits for the other player */ }
+    else if (!this.s.game) this.s.due = { at: now + LIMIT.idle, what: 'close' };
     else if (this.s.due?.what === 'close' || isKant(this.s.game) || this.s.game.turn === seat) this.schedule(now, 600);
     this.sync(token, now);
     this.tellTable();
@@ -92,16 +118,26 @@ export class Room {
   }
 
   gone(token: string, now: number) {
-    if (this.at(token) < 0) return;
-    if (!this.anyone()) this.s.due = { at: now + LIMIT.empty, what: 'close' };
+    if (this.at(token) < 0) {
+      const bench = this.s.watchers?.filter((w) => w.token !== token) ?? [];
+      if (bench.length === (this.s.watchers?.length ?? 0)) return;
+      this.s.watchers = bench;
+      return this.tellTable();
+    }
+    if (!this.alive()) this.s.due = { at: now + LIMIT.empty, what: 'close' };
     else if (this.s.game?.phase === 'play' && (isKant(this.s.game) || this.s.game.turn === this.at(token))) this.schedule(now, 0);
     this.tellTable();
   }
 
   message(token: string, msg: ToServer, now: number) {
     const seat = this.at(token);
-    if (seat < 0) return;
     const { s } = this;
+    if (seat < 0) {
+      // From the bench to a free chair, before the match.
+      const guest = s.watchers?.find((w) => w.token === token);
+      if (guest && msg.t === 'sit' && !s.game && !s.cup && s.chairs.some((c) => c.token === null)) this.hello(token, guest.name, guest.face, now);
+      return;
+    }
     switch (msg.t) {
       case 'sit': {
         const to = s.chairs[msg.at];
@@ -111,15 +147,18 @@ export class Room {
         return this.tellTable();
       }
       case 'start': {
-        if (token !== s.host || (s.game && s.game.phase !== 'over')) return;
-        s.game = isKantConfig(s.config) ? newKant(s.config, this.rng) : isHezConfig(s.config) ? newHez(s.config, this.rng) : newGame(s.config, this.rng);
-        this.tellTable();
-        return this.newRound(now);
+        if (s.cup || token !== s.host || (s.game && s.game.phase !== 'over')) return;
+        return this.begin(now);
       }
       case 'kant': {
         if (!isKant(s.game) || !msg.move || msg.move.t === 'sweep') return;
         // Too late or not possible: show the player the real table again.
         if (!this.playKant(seat, msg.move, now)) this.sync(token, now);
+        return;
+      }
+      case 'dama': {
+        if (!isDama(s.game) || !msg.move) return;
+        if (s.game.turn !== seat || !this.playDama(seat ? flipMove(msg.move) : msg.move, now)) this.sync(token, now);
         return;
       }
       case 'draw':
@@ -129,7 +168,7 @@ export class Room {
           if (s.game.turn !== seat || !allowed(s.game, m)) return this.sync(token, now);
           return this.moveHez(m, now);
         }
-        if (msg.t === 'draw' || isKant(s.game)) return;
+        if (msg.t === 'draw' || isKant(s.game) || isDama(s.game)) return;
         if (s.game?.phase !== 'play' || s.game.turn !== seat || !s.game.hands[seat].some((c) => c.id === msg.id)) return this.sync(token, now);
         return this.move(msg.id, now);
       }
@@ -143,9 +182,10 @@ export class Room {
         if (PHRASES.includes(msg.phrase)) this.each((i) => ({ t: 'say', seat: (seat - i + s.chairs.length) % s.chairs.length, phrase: msg.phrase }));
         return;
       case 'leave': {
+        if (s.cup) return; // the chair stays theirs, they can come back
         s.chairs[seat] = { token: null, name: '', face: 0 };
         if (s.host === token) s.host = (s.chairs.find((c) => c.token && this.online(c.token)) ?? s.chairs.find((c) => c.token))?.token ?? null;
-        if (!this.anyone()) s.due = { at: now + LIMIT.empty, what: 'close' };
+        if (!this.alive()) s.due = { at: now + LIMIT.empty, what: 'close' };
         else if (s.game?.phase === 'play' && (isKant(s.game) || s.game.turn === seat)) this.schedule(now, 0);
         return this.tellTable();
       }
@@ -157,6 +197,20 @@ export class Room {
     const { due, game } = this.s;
     if (!due || due.at > now + 5) return true;
     if (due.what === 'close') return false;
+    if (due.what === 'start') {
+      const here = [0, 1].filter((i) => this.present(i));
+      if (here.length === 2) { this.begin(now); return true; }
+      // Somebody did not come: the one who did goes through.
+      this.s.cup!.walkover = (here.length ? here[0] : this.rng() < 0.5 ? 0 : 1) as 0 | 1;
+      this.s.due = { at: now + LIMIT.done, what: 'close' };
+      this.tellTable();
+      return true;
+    }
+    if (isDama(game)) {
+      if (due.what === 'move' && game.phase === 'play') this.playDama(chooseDama(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng, 1200), now);
+      if (due.what === 'next' && game.phase === 'roundEnd') this.next(now);
+      return true;
+    }
     if (isKant(game)) {
       if (due.what === 'deal' && game.phase === 'deal') {
         const state = this.s.game = dealKant(game);
@@ -184,15 +238,42 @@ export class Room {
     return true;
   }
 
+  private begin(now: number) {
+    const { s } = this;
+    s.game = isDamaConfig(s.config) ? newDama(s.config, this.rng) : isKantConfig(s.config) ? newKant(s.config, this.rng) : isHezConfig(s.config) ? newHez(s.config, this.rng) : newGame(s.config, this.rng);
+    this.tellTable();
+    this.newRound(now);
+  }
+  private playDama(m: DamaMove, now: number): boolean {
+    const before = this.s.game as DamaState;
+    let state = moveDama(before, m);
+    if (!state) return false;
+    if (this.s.cup && state.draws > 0) state = settleDama(state);
+    this.s.game = state;
+    this.schedule(now, damaShown(state));
+    this.each((i) => ({ t: 'dama', seat: (before.turn - i + 2) % 2, move: i ? flipMove(m) : m, game: this.look(i) as DamaState, limit: this.limit }));
+    return true;
+  }
+  /** What the tournament has to know, or null when it knows already. */
+  news(): News | null {
+    const { cup, game } = this.s;
+    if (!cup) return null;
+    const over = game?.phase === 'over', winner = cup.walkover ?? (over ? ((game as { winner: 0 | 1 }).winner) : null);
+    const score = (!game ? [0, 0] : isDama(game) || isHez(game) ? game.wins.slice(0, 2) : (game as GameState).scores) as [number, number];
+    const news: News = { score, winner };
+    return JSON.stringify(news) === cup.told || (winner === null && !score.some(Boolean)) ? null : news;
+  }
+  told(news: News) { this.s.cup!.told = JSON.stringify(news); }
+
   private next(now: number) {
     const g = this.s.game!;
-    this.s.game = isKant(g) ? nextKantRound(g, this.rng) : isHez(g) ? nextHezRound(g, this.rng) : nextRound(g, this.rng);
+    this.s.game = isDama(g) ? nextDamaRound(g) : isKant(g) ? nextKantRound(g, this.rng) : isHez(g) ? nextHezRound(g, this.rng) : nextRound(g, this.rng);
     this.newRound(now);
   }
   private newRound(now: number) {
     this.s.ready = [];
-    this.schedule(now, 900);
-    this.each((i) => ({ t: 'round', game: this.look(i) }));
+    this.schedule(now, isDama(this.s.game) ? DAMA_TIME.start : 900);
+    this.each((i) => ({ t: 'round', game: this.look(i), limit: this.limit }));
   }
   private dealNow(now: number) {
     const { state, events } = deal(this.s.game as GameState);
@@ -235,17 +316,18 @@ export class Room {
   private schedule(now: number, shown: number) {
     const g = this.s.game!;
     this.limit = null;
-    if (!this.anyone()) { this.s.due = { at: now + LIMIT.empty, what: 'close' }; return; }
+    if (!this.alive()) { this.s.due = { at: now + LIMIT.empty, what: 'close' }; return; }
     if (g.phase === 'deal') this.s.due = { at: now + shown + 450, what: 'deal' };
     else if (g.phase === 'roundEnd') this.s.due = { at: now + shown + LIMIT.next, what: 'next' };
-    else if (g.phase === 'over') this.s.due = { at: now + LIMIT.idle, what: 'close' };
+    else if (g.phase === 'over') this.s.due = { at: now + (this.s.cup ? LIMIT.done : LIMIT.idle), what: 'close' };
     else if (isKant(g)) {
       const at = kantDue(this.s.plan!, this.autos());
       this.s.due = at === null ? { at: now + LIMIT.idle, what: 'close' } : { at: Math.max(at, now + 50), what: 'move' };
     } else {
       const human = this.s.chairs[g.turn].token !== null, here = this.present(g.turn);
-      if (here) this.limit = LIMIT.turn;
-      this.s.due = { at: now + shown + (here ? LIMIT.turn : human ? LIMIT.away : LIMIT.bot), what: 'move' };
+      const turn = isDama(g) ? LIMIT.think : LIMIT.turn;
+      if (here) this.limit = turn;
+      this.s.due = { at: now + shown + (here ? turn : human ? LIMIT.away : LIMIT.bot), what: 'move' };
     }
   }
 }

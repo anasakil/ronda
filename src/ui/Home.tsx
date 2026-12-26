@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Face } from './CardView';
+import { MiniBoard } from './capArt';
 import { ChatIcon, GearIcon, RulesIcon } from './icons';
 import { LANGS, type Dict } from './i18n';
 import { load, type Record_, type Settings } from './storage';
@@ -29,12 +30,14 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 }
 
 export const FAN_CARDS = [...new Set([...FAN, ...HEZ_FAN, ...KANT_FAN])];
+export const gameNames = (t: Dict): [Settings['game'], string][] => [['ronda', t.ronda], ['hez', t.hez.name], ['kant', t.kant.name], ['dama', t.dama.name]];
 export const rounds = (t: Dict, n: number) => (n === 1 ? t.hez.oneRound : t.hez.rounds(n));
 /** One line that says what will be played. */
-export const gameLine = (t: Dict, s: Settings) => (s.game === 'kant' ? `${s.kantTarget} ${t.points}` : s.game === 'hez' ? rounds(t, s.hezWins) : `${s.target} ${t.points}`);
+export const gameLine = (t: Dict, s: Settings) => (s.game === 'kant' ? `${s.kantTarget} ${t.points}` : s.game === 'hez' ? rounds(t, s.hezWins) : s.game === 'dama' ? `${rounds(t, s.damaWins)}, ${t.duel}` : `${s.target} ${t.points}`);
 
 export function PlayersChoice({ t, settings, set }: { t: Dict; settings: Settings; set: (p: Partial<Settings>) => void }) {
   if (settings.game === 'kant') return <p className="always">{t.kant.always}</p>;
+  if (settings.game === 'dama') return <Choice label={t.dama.target} value={settings.damaWins} options={([1, 2, 3] as const).map((n) => [n, rounds(t, n)])} onChange={(damaWins) => set({ damaWins })} />;
   return settings.game === 'hez'
     ? <Choice label={t.players} value={settings.hezSeats} options={([2, 3, 4] as const).map((n) => [n, t.hez.players(n)])} onChange={(hezSeats) => set({ hezSeats })} />
     : <Choice label={t.players} value={settings.seats} options={[[2, t.duel], [4, t.teams]]} onChange={(seats) => set({ seats })} />;
@@ -44,8 +47,8 @@ export function Home({ t, settings, set, score, online, onFriends, onPlay, onRes
   t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; score: { seats: number; score: number[] } | null; online: boolean | null; onFriends: () => void;
   onPlay: () => void; onResume: () => void; onRules: () => void; onSettings: () => void;
 }) {
-  const hez = settings.game === 'hez', kant = settings.game === 'kant';
-  const record = load<Record_>(kant ? 'record-kant' : hez ? 'record-hez' : 'record', { won: 0, lost: 0 });
+  const hez = settings.game === 'hez', kant = settings.game === 'kant', dama = settings.game === 'dama';
+  const record = load<Record_>(dama ? 'record-dama' : kant ? 'record-kant' : hez ? 'record-hez' : 'record', { won: 0, lost: 0 });
   return (
     <main className="home">
       <header>
@@ -57,18 +60,18 @@ export function Home({ t, settings, set, score, online, onFriends, onPlay, onRes
         <button className="help" onClick={onRules}><RulesIcon />{t.rules}</button>
       </header>
       <div className="fan" dir="ltr" aria-hidden="true">
-        {(kant ? KANT_FAN : hez ? HEZ_FAN : FAN).map((id, i) => <Face key={id} id={id} style={{ '--i': i - 2 } as React.CSSProperties} />)}
+        {dama ? <MiniBoard rows=".b.b.b|b.b...|...b..|..a...|.a.A.a|a.a.a." /> : (kant ? KANT_FAN : hez ? HEZ_FAN : FAN).map((id, i) => <Face key={id} id={id} style={{ '--i': i - 2 } as React.CSSProperties} />)}
       </div>
       <div className="setup">
-        <h1 className="sr">{kant ? t.kant.name : hez ? t.hez.name : 'Ronda'}</h1>
+        <h1 className="sr">{dama ? t.dama.name : kant ? t.kant.name : hez ? t.hez.name : 'Ronda'}</h1>
         <div className="games" dir="ltr" role="radiogroup" aria-label={t.game}>
-          {([['ronda', 'Ronda', 'روندا'], ['hez', 'Hez 2', 'هز جوج'], ['kant', 'Kant Copy', 'كانت كوبي']] as const).map(([id, name, ar]) => (
+          {([['ronda', 'Ronda', 'روندا'], ['hez', 'Hez 2', 'هز جوج'], ['kant', 'Kant Copy', 'كانت كوبي'], ['dama', 'Dama', 'الضامة']] as const).map(([id, name, ar]) => (
             <button key={id} role="radio" aria-checked={settings.game === id} onClick={() => set({ game: id })}>{name}<span lang="ar">{ar}</span></button>
           ))}
         </div>
         {score && (
           <button className="resume" onClick={onResume}>
-            <span>{t.resume}<small>{hez ? t.hez.players(score.seats) : score.seats === 4 ? t.teams : t.duel}</small></span>
+            <span>{t.resume}<small>{dama ? t.duel : hez ? t.hez.players(score.seats) : score.seats === 4 ? t.teams : t.duel}</small></span>
             <b dir="ltr">{score.score.map((n, i) => <span key={i}>{i > 0 && <i>–</i>}{n}</span>)}</b>
           </button>
         )}
