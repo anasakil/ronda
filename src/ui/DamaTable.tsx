@@ -23,7 +23,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   const view = g.view!;
   const { game } = view, { config, board: caps } = game;
   const [ref, { w, h }] = useSize();
-  const [mover] = useState(() => new Mover(calm, 340));
+  const [mover] = useState(() => new Mover(calm, 280));
   useEffect(() => () => mover.stop(), [mover]);
   const lay = useMemo(() => (w ? damaLayout(w, h) : null), [w, h]);
 
@@ -112,7 +112,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
       IDS.forEach((id, i) => {
         const p = places[id], seat = sideOf(id);
         mover.send(id, { ...lay.seats[seat], rot: 0, scale: 0.2, face: false, z: 20, delay: 0 }, { jump: true });
-        mover.send(id, { ...p, delay: 40 + (i % 12) * 34 }, { raise: 0.2, ms: 620 });
+        mover.send(id, { ...p, delay: 40 + (i % 12) * 22 }, { raise: 0.2, ms: 420 });
       });
       return;
     }
@@ -126,13 +126,13 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
     for (const id of IDS) {
       if (id === runner) continue;
       const i = last ? last.taken.findIndex((s) => old[s]?.id === id) : -1;
-      mover.send(id, i >= 0 ? { ...places[id], delay: carried ? 60 + i * 90 : Math.max(0, i - from + 0.62) * step } : places[id], { jump, raise: i >= 0 ? 0.4 : 0, ms: 620 });
+      mover.send(id, i >= 0 ? { ...places[id], delay: carried ? 30 + i * 50 : Math.max(0, i - from + 0.62) * step } : places[id], { jump, raise: i >= 0 ? 0.4 : 0, ms: 380 });
     }
     if (last && runner) {
       const stops = last.path.slice(from).map(lay.spot), n = stops.length;
       // A dame that crosses the board gets a little more time.
-      const far = Math.min(140, Math.abs((last.from >> 3) - (last.path[0] >> 3)) * 24);
-      mover.send(runner, places[runner], carried ? { ms: 240 } : { raise: last.taken.length ? 0.28 : 0.1, ms: n * step + (last.taken.length ? 0 : far), via: stops.slice(0, -1) });
+      const far = Math.min(90, (Math.abs((last.from >> 3) - (last.path[0] >> 3)) - 1) * 18);
+      mover.send(runner, places[runner], carried ? { ms: 170 } : { raise: last.taken.length ? 0.28 : 0.1, ms: n * step + (last.taken.length ? 0 : far), via: stops.slice(0, -1) });
     }
   }, [view.key, game, lay]);
   // The chosen cap is lifted a little.
@@ -140,8 +140,8 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   useLayoutEffect(() => {
     if (!places || !lay) return;
     const old = lifted.current;
-    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old], { ms: 200 });
-    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.12 }, { ms: sel.path.length ? DAMA_TIME.step : 200, raise: sel.path.length ? 0.2 : 0 });
+    if (old && old !== sel?.id && where.has(old) && shown.current === view.key && myTurn) mover.send(old, places[old], { ms: 130 });
+    if (sel && where.has(sel.id)) mover.send(sel.id, { ...places[sel.id], ...(sel.path.length ? lay.spot(sel.path.at(-1)!) : {}), scale: 1.12 }, { ms: sel.path.length ? DAMA_TIME.step : 130, raise: sel.path.length ? 0.2 : 0 });
     lifted.current = sel?.id ?? null;
   }, [sel, places]);
 

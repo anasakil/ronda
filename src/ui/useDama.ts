@@ -61,7 +61,7 @@ export function useDama(paused: boolean) {
   useEffect(() => {
     if (!view || paused || view.game.phase !== 'play' || view.game.turn === 0) return;
     let left = false, timer = 0;
-    const ready = performance.now() + 420 + view.hold;
+    const ready = performance.now() + 260 + view.hold;
     void think(view.game, view.level).then((m) => { if (!left) timer = window.setTimeout(() => apply(view, m), Math.max(0, ready - performance.now())); });
     return () => { left = true; clearTimeout(timer); };
   }, [view, paused]);

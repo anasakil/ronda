@@ -93,7 +93,7 @@ export class Mover {
     const b = this.bodies.get(id);
     if (!b) return;
     b.held = false; b.hand = null;
-    b.ms = Math.min(this.glide, 240); b.via = []; b.raise = 0;
+    b.ms = Math.min(this.glide, 170); b.via = []; b.raise = 0;
     // A hard flick should feel quick, not fly off the table.
     const v = Math.hypot(b.speed[0], b.speed[1]);
     if (v > 850) { b.speed[0] *= 850 / v; b.speed[1] *= 850 / v; }
@@ -120,7 +120,7 @@ export class Mover {
     let busy = false;
     for (const b of this.bodies.values()) {
       if (b.held && b.hand) {
-        const near = 1 - Math.exp(-dt / 0.03), lift = 1 - Math.exp(-dt / 0.06);
+        const near = 1 - Math.exp(-dt / 0.02), lift = 1 - Math.exp(-dt / 0.06);
         b.now[0] += (b.hand[0] - b.now[0]) * near; b.now[1] += (b.hand[1] - b.now[1]) * near; b.now[3] += (1.14 - b.now[3]) * lift;
         this.draw(b, 0);
         busy = true;
@@ -135,7 +135,7 @@ export class Mover {
         // The trip begins with the first frame that shows it, and a late frame slows it down instead of making it jump.
         b.done = b.done < 0 ? 0 : b.done + Math.min(34, dt * 1000);
         const k = Math.min(1, b.done / b.ms), n = b.via.length + 1;
-        let e = (1 - Math.cos(Math.PI * k)) / 2, hop = e;
+        let e = (1 - Math.cos(Math.PI * k ** 0.8)) / 2, hop = e; // a little quicker to leave than to stop
         const at = b.goal.map((g, i) => b.start[i] + (g - b.start[i]) * e);
         if (n > 1) {
           // Several jumps are one movement: it only slows down on each square, and stops at the last one.
