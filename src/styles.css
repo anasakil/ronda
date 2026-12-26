@@ -586,3 +586,5 @@ button:disabled { opacity: .45; cursor: default; }
 main:not(.dama) ~ .watchers.me { top: auto; right: auto; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50% 0; box-shadow: 0 4px 14px rgb(var(--shade) / .6); }
 .watchers:not(.me) { z-index: 310; top: calc(5px + env(safe-area-inset-top)); right: auto; left: 31px; gap: 3px; height: 20px; padding: 0 6px; font-size: 12px; background: var(--saffron); color: var(--ink); } .watchers:not(.me) svg { width: 13px; height: 13px; } [dir=rtl] .watchers:not(.me) { left: auto; right: 31px; }
 .which-rules button { font-size: clamp(16px, 4.5vw, 27px); } .which-rules { gap: clamp(8px, 2.6vw, 14px); }
+.lobby > button { flex: none; width: min(320px, 100%); align-self: center; } .lobby > .wait-note { flex: none; } .cup.lobby:not(.lobby.play, .over) { justify-content: flex-start; }
+.lobby .bracket .match p { width: 100%; }
