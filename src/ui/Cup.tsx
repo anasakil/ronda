@@ -6,7 +6,7 @@ import { Avatar } from './Avatar';
 import { Ticket } from './Friends';
 import type { Dict } from './i18n';
 import { EyeIcon, HomeIcon, Star } from './icons';
-import { RuleChips } from './GameRules';
+import { RuleLine } from './GameRules';
 import { Plan } from './Plan';
 import type { CupLink } from './useCup';
 
@@ -36,7 +36,7 @@ function Gather({ t, cup, link }: { t: Dict; cup: CupInfo; link: CupLink }) {
   return (
     <>
       <Ticket t={t} code={cup.code} label={t.cup.code} text={t.cup.invite} />
-      <RuleChips t={t} config={cup.config} />
+      <RuleLine t={t} config={cup.config} />
       <section className="crowd" aria-label={t.cup.players(cup.players.length)}>
         <h2>{t.cup.players(cup.players.length)}{cup.visitors > 0 && <small><EyeIcon />{cup.visitors}</small>}</h2>
         <ul>

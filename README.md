@@ -125,3 +125,10 @@ Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama ap
 - **Nfakh** (on by default): the game lets you forget a capture, and the opponent may blow away that cap, then plays. Without it, only the right captures can be played.
 - Win by taking everything or by leaving no move.
 - Own choices, not found in the sources: a draw after 40 dame moves without a capture or three times the same position. In a tournament, after a second draw in a row the most caps wins (a dame counts as 3), then whoever did not begin.
+
+## Interface
+
+- `src/styles/ui.css`: menus, sheets and pages. `src/styles/table.css`: the games.
+- Two inks with one meaning each: **ivory** is the action to take, **saffron** is what is chosen or whose turn it is. Red is for live matches, Copy and Nfakh. Each game has its own colour, on its tile only.
+- Every panel is a `Sheet`: from the bottom edge on a phone, centred on a wide screen, title and buttons always in view. Choices are lines (`Choice`, `Toggle`, `Pick` in `controls.tsx`).
+- Reem Kufi is kept for game names, scores and codes. Everything else is Readex Pro.

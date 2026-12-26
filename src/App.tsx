@@ -5,24 +5,24 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { cleanCode, CODE_LENGTH, FACES } from './online/protocol';
 import { Deck } from './ui/CardView';
 import { loadDeck, useDeck } from './ui/deck';
-import { Friends, Lobby } from './ui/Friends';
+import { Invite, Join, Lobby } from './ui/Friends';
 import { DICTS } from './ui/i18n';
-import { FAN_CARDS, Home } from './ui/Home';
+import { Home, HOME_CARDS } from './ui/Home';
 import { SettingsPage } from './ui/Settings';
 import { Star } from './ui/icons';
-import { Prepare } from './ui/GameRules';
+import { GameSheet } from './ui/GameRules';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
-import { damaConfig, hezConfig, kantConfig, load, loadSettings, save, type Saved, type Settings } from './ui/storage';
+import { damaConfig, hezConfig, kantConfig, load, loadSettings, save, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { HezTable } from './ui/HezTable';
-import { useHez, type SavedHez } from './ui/useHez';
+import { useHez } from './ui/useHez';
 import { isHezConfig } from './game/hez';
 import { KantTable } from './ui/KantTable';
-import { useKant, type SavedKant } from './ui/useKant';
+import { useKant } from './ui/useKant';
 import { isKantConfig } from './game/kant';
 import { DamaTable } from './ui/DamaTable';
-import { useDama, type SavedDama } from './ui/useDama';
+import { useDama } from './ui/useDama';
 import { isDamaConfig } from './game/dama';
 import { CupPage, liveMatches } from './ui/Cup';
 import { useCup } from './ui/useCup';
@@ -31,22 +31,13 @@ import { After, Watchers, type AfterMatch } from './ui/parts';
 import { useGame } from './ui/useGame';
 import { serverReady, useOnline } from './ui/useOnline';
 
-loadDeck(loadSettings().deck, FAN_CARDS);
+loadDeck(loadSettings().deck, HOME_CARDS);
 
 const codeInLink = () => { const c = location.hash.slice(1); return c.length === CODE_LENGTH && cleanCode(c) === c.toUpperCase() ? c.toUpperCase() : ''; };
 const setHash = (code: string) => history.replaceState(null, '', code ? `#${code}` : location.pathname + location.search);
 
 /** Asked for at once, so the rug is there before the first deal. */
 const RUG = [field, medallion, border];
-
-/** Score of the match left unfinished, if any. */
-const savedScore = (game: Settings['game']): { seats: number; score: number[] } | null => {
-  if (game === 'dama') { const s = load<SavedDama | null>('match-dama', null); return s && { seats: 2, score: s.game.wins }; }
-  if (game === 'kant') { const s = load<SavedKant | null>('match-kant', null); return s && { seats: 4, score: s.game.scores }; }
-  if (game === 'hez') { const s = load<SavedHez | null>('match-hez', null); return s && { seats: s.game.config.seats, score: s.game.wins }; }
-  const s = load<Saved | null>('match', null);
-  return s && { seats: s.game.config.seats, score: s.game.scores };
-};
 
 export function App() {
   const [settings, setSettings] = useState(loadSettings);
@@ -57,8 +48,7 @@ export function App() {
   const [name, setName] = useState(() => load<string>('name', ''));
   const [face, setFace] = useState(() => { const f = load<number>('face', -1); if (f >= 0) return f; const any = Math.floor(Math.random() * FACES); save('face', any); return any; });
   const [invite, setInvite] = useState('');
-  const [friends, setFriends] = useState(false);
-  const [preparing, setPreparing] = useState(false);
+  const [panel, setPanel] = useState<'game' | 'invite' | 'join' | null>(null);
   const [asking, setAsking] = useState(false);
   const [code, setCode] = useState<string | null>(null);
   const [watch, setWatch] = useState(false);
@@ -104,7 +94,7 @@ export function App() {
       if (!c) return;
       if (load('name', '') && isCupCode(c) && load('cup', '') === c) { setWatch(load('watching', false)); setCupCode(c); }
       else if (load('table', '') === c && load('name', '')) { setWatch(load('watching', false)); setCode(c); }
-      else { setInvite(c); setFriends(true); }
+      else { setInvite(c); setPanel('join'); }
     };
     void serverReady().then((ok) => { setOnline(ok); save('online', ok); if (ok) read(); });
     addEventListener('hashchange', read);
@@ -112,11 +102,13 @@ export function App() {
   }, []);
 
   const join = (c: string, look = false) => {
-    unlockSound(); g.leave(); z.leave(); k.leave(); d.leave(); setFriends(false); setInvite(''); setHash(c); setWatch(look); save('watching', look);
+    unlockSound(); g.leave(); z.leave(); k.leave(); d.leave(); setPanel(null); setInvite(''); setHash(c); setWatch(look); save('watching', look);
     if (isCupCode(c)) { save('cup', c); seen.current = ''; setCupCode(c); } else { save('table', c); setCode(c); }
   };
   const hez = settings.game === 'hez';
-  const play = () => { unlockSound(); setPreparing(false); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const play = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const resume = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); };
+  const who = { t, name, face, onFace: (f: number) => { setFace(f); save('face', f); }, onName: (n: string) => { setName(n); save('name', n); } };
   const common = { t, lang: settings.lang, sound: settings.sound, hints: settings.hints, oneTap: settings.oneTap, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
   const watching = !!o.table?.watching;
@@ -163,21 +155,17 @@ export function App() {
       ) : tuning ? (
         <SettingsPage t={t} settings={settings} set={set} onBack={() => history.back()} />
       ) : (
-        <Home t={t} settings={settings} set={set} score={savedScore(settings.game)} onSettings={() => { history.pushState({ settings: true }, ''); setTuning(true); }} online={online} onFriends={() => setFriends(true)}
-          onPlay={() => setPreparing(true)} onResume={() => { unlockSound(); if (settings.game === 'dama') d.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); }} onRules={() => setRules(true)} />
+        <Home t={t} settings={settings} set={set} online={online} onPick={(game) => { set({ game }); setPanel('game'); }} onJoin={() => setPanel('join')} onRules={() => setRules(true)}
+          onSettings={() => { history.pushState({ settings: true }, ''); setTuning(true); }} />
       )}
       {code && o.table?.status === 'play' && <Watchers online={o} t={t} />}
       {code && watching && next && next !== code && o.table && <p className="your-match" role="alert"><span>{t.cup.ready}</span><button onClick={() => enter(next)}>{t.cup.play}</button></p>}
-      {preparing && <Prepare t={t} settings={settings} set={set} onStart={play} onClose={() => setPreparing(false)} />}
-      {friends && !code && !cupCode && (
-        <Friends t={t} settings={settings} set={set} name={name} face={face} onFace={(f) => { setFace(f); save('face', f); }} invite={invite} onJoin={join} onName={(n) => { setName(n); save('name', n); }}
-          onClose={() => { setFriends(false); if (invite) { setInvite(''); setHash(''); } }} />
-      )}
+      {panel === 'game' && <GameSheet t={t} settings={settings} set={set} online={online} onStart={play} onResume={resume} onFriends={() => setPanel('invite')} onClose={() => setPanel(null)} />}
+      {panel === 'invite' && <Invite {...who} settings={settings} onJoin={join} onBack={() => setPanel('game')} onClose={() => setPanel(null)} />}
+      {panel === 'join' && !code && !cupCode && <Join {...who} key={invite} invite={invite} onJoin={join} onClose={() => { setPanel(null); if (invite) { setInvite(''); setHash(''); } }} />}
       {asking && (
-        <Sheet label={t.on.leave} onClose={() => setAsking(false)} className="ask">
-          <p>{t.on.leaveAsk}</p>
-          <div className="actions"><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary" onClick={o.leave}>{t.on.leave}</button></div>
-        </Sheet>
+        <Sheet label={t.on.leave} title={t.on.leave} t={t} onClose={() => setAsking(false)}
+          foot={<><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary danger" onClick={o.leave}>{t.on.leave}</button></>}><p>{t.on.leaveAsk}</p></Sheet>
       )}
       {rules && <Rules t={t} first={(d.view || (code && o.table && isDamaConfig(o.table.config))) ? 'dama' : (k.view || (code && o.table && isKantConfig(o.table.config))) ? 'kant' : (z.view || (code && o.table && isHezConfig(o.table.config))) ? 'hez' : g.view || code ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
     </Deck.Provider>

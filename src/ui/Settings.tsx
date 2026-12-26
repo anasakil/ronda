@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Face } from './CardView';
-import { Choice, gameNames } from './Home';
+import { Choice, Toggle } from './controls';
+import { gameNames } from './games';
 import { GameRules } from './GameRules';
 import { LANGS, type Dict } from './i18n';
 import { BackIcon } from './icons';
@@ -13,18 +14,17 @@ export function SettingsPage({ t, settings, set, onBack }: { t: Dict; settings: 
   const top = useRef<HTMLHeadingElement>(null);
   useEffect(() => { top.current?.focus({ preventScroll: true }); }, []);
   const hez = settings.game === 'hez', kant = settings.game === 'kant', dama = settings.game === 'dama';
-  const toggle = (key: 'hints' | 'oneTap' | 'sound', text: string) => (
-    <label>{text}<input type="checkbox" role="switch" checked={settings[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
-  );
   return (
     <main className="settings-page">
       <header>
-        <button onClick={onBack}><BackIcon />{t.back}</button>
+        <button className="icon go-back" onClick={onBack} aria-label={t.back}><BackIcon /></button>
         <h1 ref={top} tabIndex={-1}>{t.settings}</h1>
       </header>
       <div className="settings">
         <Group title={t.game}>
-          <Choice label={t.game} value={settings.game} options={gameNames(t)} onChange={(game) => set({ game })} />
+          <div className="tabs" role="radiogroup" aria-label={t.game}>
+            {gameNames(t).map(([id, name]) => <button key={id} role="radio" aria-checked={settings.game === id} onClick={() => set({ game: id })}>{name}</button>)}
+          </div>
           <GameRules t={t} settings={settings} set={set} />
         </Group>
         <Group title={t.look}>
@@ -52,8 +52,12 @@ export function SettingsPage({ t, settings, set, onBack }: { t: Dict; settings: 
           </fieldset>
         </Group>
         <Group title={t.comfort}>
-          <Choice label={t.language} value={settings.lang} options={LANGS.map(([l, name]) => [l, name])} onChange={(lang) => set({ lang })} />
-          <div className="toggles">{toggle('sound', t.sound)}{toggle('hints', dama ? t.dama.hints : kant ? t.kant.hints : hez ? t.hez.hints : t.hints)}{!kant && !dama && toggle('oneTap', t.oneTap)}</div>
+          <div className="rows">
+            <Choice label={t.language} value={settings.lang} options={LANGS.map(([l, name]) => [l, name])} onChange={(lang) => set({ lang })} />
+            <Toggle on={settings.sound} onChange={(sound) => set({ sound })}>{t.sound}</Toggle>
+            <Toggle on={settings.hints} onChange={(hints) => set({ hints })}>{dama ? t.dama.hints : kant ? t.kant.hints : hez ? t.hez.hints : t.hints}</Toggle>
+            {!kant && !dama && <Toggle on={settings.oneTap} onChange={(oneTap) => set({ oneTap })}>{t.oneTap}</Toggle>}
+          </div>
         </Group>
       </div>
     </main>

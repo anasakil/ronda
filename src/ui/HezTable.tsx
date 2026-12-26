@@ -180,8 +180,7 @@ function HezResults({ game, t, names, avatars, online, onNext, onAgain, onHome }
   const title = over ? (watching ? t.watch.won(names[game.winner!]) : mine ? t.won : t.lost) : mine ? t.hez.roundWon : t.hez.roundTo(names[game.winner!]);
   const order = names.map((_, i) => i).sort((a, b) => game.wins[b] - game.wins[a] || game.hands[a].length - game.hands[b].length);
   return (
-    <Sheet label={title} festive={over && (mine || watching)} className={`results ${mine || (over && watching) ? 'win' : ''}`}>
-      <h2><Star className="medal" /><span dir="auto">{title}</span></h2>
+    <Sheet label={title} title={title} className={`results ${mine || (over && watching) ? 'win' : ''}`}>
       <ol className="ranks">
         {order.map((i) => (
           <li key={i} className={i === game.winner ? 'first' : ''}>

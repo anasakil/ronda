@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import type { Suit } from '../game/cards';
 import type { Sign } from '../game/kant';
 const icon = (d: string) => () => (
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 export const HomeIcon = icon('M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z');
 export const RulesIcon = icon('M9.2 9a2.9 2.9 0 1 1 4.3 2.5c-1 .6-1.5 1.2-1.5 2.3M12 17.5v.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18');
@@ -18,6 +18,10 @@ export const SwapIcon = icon('M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8');
 export const ChatIcon = icon('M4 5h16v11H11l-5 4v-4H4z');
 export const EyeIcon = icon('M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z');
 export const CupIcon = icon('M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 4 1.5 5.5 3.8 5.5M17 5h3.5c0 4-1.5 5.5-3.8 5.5M12 14v4M8 20h8');
+export const NextIcon = icon('M9 5l7 7-7 7');
+export const CheckIcon = icon('M5 12.5l4.5 4.5L19 7.5');
+export const FriendsIcon = icon('M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.6a3.5 3.5 0 0 1 0 6M18 14.4c2.1.8 3.5 2.8 3.5 5.6');
+export const TicketIcon = icon('M4 6h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 6v12');
 export const CloseIcon = icon('M6 6l12 12M18 6 6 18');
 
 /** The four suits, drawn simply so they read at any size. */

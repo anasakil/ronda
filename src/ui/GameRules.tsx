@@ -2,9 +2,10 @@ import { isDamaConfig } from '../game/dama';
 import { isHezConfig } from '../game/hez';
 import { isKantConfig } from '../game/kant';
 import type { AnyConfig } from '../online/protocol';
-import { Choice, gameNames, rounds } from './Home';
+import { Choice, Pick, Toggle } from './controls';
+import { gameName, recordOf, rounds, savedScore } from './games';
 import type { Dict } from './i18n';
-import { CloseIcon } from './icons';
+import { FriendsIcon, NextIcon } from './icons';
 import { Sheet } from './Sheet';
 import type { Settings } from './storage';
 
@@ -12,66 +13,61 @@ type Set = (p: Partial<Settings>) => void;
 
 /** Everything that can be decided about the chosen game. The same list before a match, online and in the settings. */
 export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; settings: Settings; set: Set; cup?: boolean }) {
-  const toggle = (key: 'lastCard' | 'firstFour' | 'joker', text: string) => (
-    <label>{text}<input type="checkbox" role="switch" checked={s[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
-  );
-  const n = <T extends number>(list: readonly T[], text: (x: T) => string) => list.map((x) => [x, text(x)] as [T, string]);
+  const n = <T extends number>(...list: T[]) => list.map((x) => [x, String(x)] as [T, string]);
   return (
-    <div className="game-rules">
+    <div className="rows">
       {s.game === 'ronda' && (
         <>
-          {!cup && <Choice label={t.players} value={s.seats} options={[[2, t.duel], [4, t.teams]]} onChange={(seats) => set({ seats })} />}
-          <Choice label={t.target} value={s.target} options={n([21, 41] as const, (x) => `${x} ${t.points}`)} onChange={(target) => set({ target })} />
-          <div className="toggles">{toggle('lastCard', t.optLast)}{!cup && s.seats === 4 && toggle('firstFour', t.optFour)}</div>
+          {!cup && <Choice label={t.players} value={s.seats} options={[[2, t.duelShort], [4, t.teamsShort]]} onChange={(seats) => set({ seats })} />}
+          <Choice label={t.pointsToWin} value={s.target} options={n(21, 41)} onChange={(target) => set({ target })} />
+          <Toggle on={s.lastCard} onChange={(lastCard) => set({ lastCard })}>{t.optLast}</Toggle>
+          {!cup && s.seats === 4 && <Toggle on={s.firstFour} onChange={(firstFour) => set({ firstFour })}>{t.optFour}</Toggle>}
         </>
       )}
       {s.game === 'hez' && (
         <>
-          {!cup && <Choice label={t.players} value={s.hezSeats} options={n([2, 3, 4] as const, t.hez.players)} onChange={(hezSeats) => set({ hezSeats })} />}
-          <Choice label={t.hez.target} value={s.hezWins} options={n([1, 3, 5] as const, (x) => rounds(t, x))} onChange={(hezWins) => set({ hezWins })} />
-          <Choice label={t.hez.start} value={s.hezHand} options={n([4, 5, 7] as const, (x) => `${x} ${t.cards}`)} onChange={(hezHand) => set({ hezHand })} />
-          <div className="toggles">{toggle('joker', t.hez.joker)}</div>
+          {!cup && <Choice label={t.players} value={s.hezSeats} options={n(2, 3, 4)} onChange={(hezSeats) => set({ hezSeats })} />}
+          <Choice label={t.hez.target} value={s.hezWins} options={n(1, 3, 5)} onChange={(hezWins) => set({ hezWins })} />
+          <Choice label={t.hez.start} value={s.hezHand} options={n(4, 5, 7)} onChange={(hezHand) => set({ hezHand })} />
+          <Toggle on={s.joker} onChange={(joker) => set({ joker })}>{t.hez.joker}</Toggle>
         </>
       )}
       {s.game === 'kant' && (
         <>
-          <p className="always">{t.kant.always}</p>
-          <Choice label={t.target} value={s.kantTarget} options={n([3, 5, 7] as const, (x) => `${x} ${t.points}`)} onChange={(kantTarget) => set({ kantTarget })} />
+          <div className="row"><span>{t.players}</span><b>{t.teamsShort}</b></div>
+          <Choice label={t.pointsToWin} value={s.kantTarget} options={n(3, 5, 7)} onChange={(kantTarget) => set({ kantTarget })} />
         </>
       )}
       {s.game === 'dama' && (
         <>
-          <div>
-            <Choice label={t.dama.forget} value={s.nfakh ? 1 : 0} options={[[0, t.dama.must], [1, t.dama.nfakh]]} onChange={(v) => set({ nfakh: v === 1 })} />
-            <p className="explain">{s.nfakh ? t.dama.nfakhHelp : t.dama.mustHelp}</p>
-          </div>
-          <Choice label={t.dama.target} value={s.damaWins} options={n([1, 2, 3] as const, (x) => rounds(t, x))} onChange={(damaWins) => set({ damaWins })} />
+          <Pick label={t.dama.forget} value={s.nfakh ? 1 : 0} options={[[0, t.dama.must, t.dama.mustHelp], [1, t.dama.nfakh, t.dama.nfakhHelp]]} onChange={(v) => set({ nfakh: v === 1 })} />
+          <Choice label={t.dama.target} value={s.damaWins} options={n(1, 2, 3)} onChange={(damaWins) => set({ damaWins })} />
         </>
       )}
-      {!cup && <Choice label={t.level} value={s.level} options={[['easy', t.easy], ['normal', t.normal], ['hard', t.hard]]} onChange={(level) => set({ level })} />}
+      {!cup && <Choice label={t.computerLevel} value={s.level} options={[['easy', t.easy], ['normal', t.normal], ['hard', t.hard]]} onChange={(level) => set({ level })} />}
     </div>
   );
 }
 
 /** The rules of an open table in a few words, so that guests know them before they play. */
-export function RuleChips({ t, config: c }: { t: Dict; config: AnyConfig }) {
+export function RuleLine({ t, config: c }: { t: Dict; config: AnyConfig }) {
   const list = isDamaConfig(c) ? [rounds(t, c.wins), c.nfakh ? t.dama.nfakh : t.dama.mustLong]
     : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : [])]
       : isKantConfig(c) ? [`${c.target} ${t.points}`]
         : [`${c.target} ${t.points}`, ...(c.lastCard ? [t.lastShort] : []), ...(c.firstFour && c.seats === 4 ? [t.fourShort] : [])];
-  return <ul className="rule-chips" aria-label={t.matchRules}>{list.map((x) => <li key={x} className="rule">{x}</li>)}</ul>;
+  return <p className="rule-line">{list.join(', ')}</p>;
 }
 
-/** The step between choosing a game and playing it. */
-export function Prepare({ t, settings, set, onStart, onClose }: { t: Dict; settings: Settings; set: Set; onStart: () => void; onClose: () => void }) {
+/** What opens when a game is chosen: go on, or set the rules and start, alone or with friends. */
+export function GameSheet({ t, settings, set, online, onResume, onStart, onFriends, onClose }: {
+  t: Dict; settings: Settings; set: Set; online: boolean | null; onResume: () => void; onStart: () => void; onFriends: () => void; onClose: () => void;
+}) {
+  const { game } = settings, score = savedScore(game), record = recordOf(game);
   return (
-    <Sheet label={t.matchRules} onClose={onClose} className="prep">
-      <header>
-        <h2>{gameNames(t).find(([g]) => g === settings.game)![1]}<small>{t.matchRules}</small></h2>
-        <button className="icon" onClick={onClose} aria-label={t.close}><CloseIcon /></button>
-      </header>
+    <Sheet label={gameName(t, game)} title={<span className="display">{gameName(t, game)}</span>} note={record.won + record.lost > 0 ? t.record(record.won, record.lost) : undefined} onClose={onClose} t={t}
+      foot={<><button className="primary" onClick={onStart}>{score ? t.newGame : t.play}</button>{online !== false && <button className="secondary" disabled={online === null} onClick={onFriends}><FriendsIcon />{t.inviteFriends}</button>}</>}>
+      {score && <button className="resume" onClick={onResume}><span>{t.resume}</span><b dir="ltr">{score.join(' – ')}</b><NextIcon /></button>}
       <GameRules t={t} settings={settings} set={set} />
-      <button className="primary" onClick={onStart}>{t.on.start}</button>
     </Sheet>
   );
 }

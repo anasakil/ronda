@@ -173,8 +173,7 @@ function KantResults({ game, t, names, avatars, online, onNext, onAgain, onHome 
   // The hands that decided it: the fours, or the hand that was wrongly called.
   const shown = r.ok ? r.fours.filter((i) => (r.call === 'kant') === (i % 2 === r.by % 2)) : r.call === 'kant' ? [(r.by + 2) % 4] : [(r.by + 1) % 4, (r.by + 3) % 4];
   return (
-    <Sheet label={title} festive={over && game.winner === 0} className={`results ${good ? 'win' : ''}`}>
-      <h2><Star className="medal" /><span dir="auto">{title}</span></h2>
+    <Sheet label={title} title={title} className={`results ${good ? 'win' : ''}`}>
       <p className="why" dir="auto">{t.kant.why(names[r.by], r.call === 'kant' ? 'Kant' : 'Copy', r.ok)}</p>
       <ul className="proof">
         {shown.map((i) => (

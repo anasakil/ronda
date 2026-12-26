@@ -220,8 +220,7 @@ function DamaResults({ game, wait, t, names, avatars, online, onNext, onAgain, o
   const order = game.wins[1] > game.wins[0] || (game.wins[1] === game.wins[0] && game.winner === 1) ? [1, 0] : [0, 1];
   const left = (side: number) => game.board.filter((c) => c?.side === side).length;
   return (
-    <Sheet label={title} festive={over && (mine || watching)} className={`results ${mine || (watching && over) ? 'win' : ''}`}>
-      <h2><Star className="medal" /><span dir="auto">{title}</span></h2>
+    <Sheet label={title} title={title} className={`results ${mine || (watching && over) ? 'win' : ''}`}>
       <ol className="ranks">
         {order.map((i) => (
           <li key={i} className={i === game.winner ? 'first' : ''}>

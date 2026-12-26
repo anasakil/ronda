@@ -196,8 +196,7 @@ function Results({ game, wait, t, names, avatars, online, onNext, onAgain, onHom
   const title = over ? (watching ? t.watch.won(names[game.winner!]) : game.winner === 0 ? t.won : t.lost) : t.roundDone(game.round);
   const { summary } = game;
   return (
-    <Sheet label={title} festive={over && (watching || game.winner === 0)} className={`results ${over && (watching || game.winner === 0) ? 'win' : ''}`}>
-      <h2><Star className="medal" /><span>{title}</span></h2>
+    <Sheet label={title} title={title} className={`results ${over && (watching || game.winner === 0) ? 'win' : ''}`}>
       <table>
         <thead><tr><td />{names.map((n, i) => <th key={n} scope="col" className={over && game.winner === i ? 'won' : ''}><span className="portrait"><Avatar seat={avatars[i]} /></span>{n}</th>)}</tr></thead>
         <tbody>

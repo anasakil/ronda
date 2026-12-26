@@ -60,7 +60,7 @@ export function Plan({ t, rounds, players, me, champion, onEnter }: {
             if (!reachable(rounds, r, i, k)) return null;
             const lost = m.winner !== null && m.winner !== p, player = p === null ? null : players[p] ?? null;
             return (
-              <div key={`${r}-${i}-${k}-${p}`} className={`node ${player ? '' : 'empty'} ${lost ? 'lost' : ''} ${p !== null && p === me ? 'me' : ''} l${r}`} style={at(spot(r, i * 2 + k))}>
+              <div key={`${r}-${i}-${k}-${p}`} className={`node ${player ? '' : 'empty'} ${lost ? 'lost' : ''} ${p !== null && p >= 0 && p === me ? 'me' : ''} l${r}`} style={at(spot(r, i * 2 + k))}>
                 <span className="portrait">{player ? <Avatar seat={player.face} /> : '?'}</span>
                 {player && <strong dir="auto">{player.name}</strong>}
               </div>
