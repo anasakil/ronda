@@ -16,6 +16,8 @@ npm test         # rules and full simulated games
 npm run build    # static site in dist/, works from any folder
 ```
 
+The build also writes one page per language for search engines (`/`, `/en/`, `/ar/`), with their own title, description, hreflang links, social cards and structured data, plus `robots.txt` and `sitemap.xml` (`scripts/seo.mjs`). They use `https://ronda.anasakil.dev`; set `SITE_URL` to build for another address.
+
 ## Online with friends
 
 The game and its server are one Cloudflare Worker, with one Durable Object per table. Both run on the Workers Free plan.

@@ -14,7 +14,7 @@ import type { CupKind } from '../online/cup';
 import type { Phrase, TableInfo, ToClient, ToServer } from '../online/protocol';
 import { playSound } from './sound';
 import { drawnIn, freshHez, hezSound, type HezMatch, type HezView } from './useHez';
-import { configOf, load, save, type Settings } from './storage';
+import { appRoot, configOf, load, save, type Settings } from './storage';
 import { fresh, targetsIn, type Match, type View } from './useGame';
 
 /** A private key kept in this browser. It is what gives a player their chair back after a cut. */
@@ -29,13 +29,13 @@ export const token = () => (fallback ||= myToken());
 /** Online play only shows up when the page is served by the game server. */
 export async function serverReady(): Promise<boolean> {
   try {
-    const r = await fetch('./api/health', { signal: AbortSignal.timeout(4000) });
+    const r = await fetch(`${appRoot()}api/health`, { signal: AbortSignal.timeout(4000) });
     return r.ok && ((await r.json()) as { ok?: boolean }).ok === true;
   } catch { return false; }
 }
 /** Opens a table, or a tournament. */
 export async function createTable(s: Settings, cup: CupKind | null = null): Promise<string> {
-  const r = await fetch(cup ? './api/cups' : './api/tables', { method: 'POST', body: JSON.stringify({ ...configOf(s, !!cup), kind: cup ?? undefined, level: s.level }) });
+  const r = await fetch(`${appRoot()}${cup ? 'api/cups' : 'api/tables'}`, { method: 'POST', body: JSON.stringify({ ...configOf(s, !!cup), kind: cup ?? undefined, level: s.level }) });
   if (!r.ok) throw new Error(String(r.status));
   return ((await r.json()) as { code: string }).code;
 }
@@ -217,7 +217,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
     }
 
     function connect() {
-      const ws = new WebSocket(new URL(`./api/tables/${code}`, location.href).href.replace(/^http/, 'ws'));
+      const ws = new WebSocket(new URL(`./api/tables/${code}`, appRoot()).href.replace(/^http/, 'ws'));
       socket.current = ws;
       let pong = true;
       ws.onopen = () => {

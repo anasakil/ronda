@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { myMatch, type CupInfo, type FromCup, type ToCup } from '../online/cup';
 import { playSound } from './sound';
+import { appRoot } from './storage';
 import { token, type Trouble } from './useOnline';
 
 export interface CupLink { cup: CupInfo | null; linked: boolean; trouble: Trouble | null; send: (m: ToCup) => void }
@@ -17,7 +18,7 @@ export function useCup(code: string | null, name: string, face: number, watch: b
     if (!code) return;
     let alive = true, tries = 0, retry = 0, beat = 0, table: string | null = null;
     function connect() {
-      const ws = new WebSocket(new URL(`./api/cups/${code}`, location.href).href.replace(/^http/, 'ws'));
+      const ws = new WebSocket(new URL(`./api/cups/${code}`, appRoot()).href.replace(/^http/, 'ws'));
       socket.current = ws;
       let pong = true;
       ws.onopen = () => {

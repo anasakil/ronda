@@ -13,7 +13,7 @@ import { Star } from './ui/icons';
 import { GameSheet } from './ui/GameRules';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
-import { damaConfig, hezConfig, kantConfig, load, loadSettings, save, type Settings } from './ui/storage';
+import { damaConfig, hezConfig, kantConfig, load, loadSettings, pathFor, save, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { HezTable } from './ui/HezTable';
 import { useHez } from './ui/useHez';
@@ -86,6 +86,11 @@ export function App() {
     document.documentElement.lang = settings.lang === 'ar' ? 'ary' : settings.lang;
     document.documentElement.dir = settings.lang === 'ar' ? 'rtl' : 'ltr';
   }, [settings]);
+  // The address follows the language, so that a shared link opens in the same one.
+  useEffect(() => {
+    const path = pathFor(settings.lang);
+    if (path !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', path);
+  }, [settings.lang]);
 
   // A link opens the invitation; a refresh in the middle of a match goes straight back to the chair.
   useEffect(() => {

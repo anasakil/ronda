@@ -27,7 +27,7 @@ const fr = {
   game: 'Jeu', suits: { coins: 'Or', cups: 'Coupe', swords: 'Épée', clubs: 'Bâton' },
   hez: {
     name: 'Hez 2', players: (n: number) => `${n} joueurs`, round: (n: number) => `Manche ${n}`, rounds: (n: number) => `${n} manches`, oneRound: '1 manche', target: 'Manches à gagner', start: 'Cartes au départ', wins: 'Manches gagnées',
-    jokerShort: '7 partout', joker: 'Le 7 se pose sur toutes les cartes', hints: 'Assombrir les cartes qui ne passent pas', invite: 'Viens jouer à Hez 2 avec moi :',
+    jokerShort: '7 partout', joker: 'Le 7 se pose sur toutes les cartes', lastShort: 'jusqu’au dernier', last: 'Jouer jusqu’au dernier : celui qui garde des cartes perd', done: (n: number) => (n === 1 ? '1er, sorti !' : `${n}e, sorti !`), loser: 'Dernier, il perd', lostRound: 'Vous êtes le dernier', lastTo: (n: string) => `${n} est le dernier`, hints: 'Assombrir les cartes qui ne passent pas', invite: 'Viens jouer à Hez 2 avec moi :',
     pack: 'Piocher', draw: 'Piochez une carte', take: (n: number) => `Prenez ${n} cartes`, answer: 'Répondez avec un 2', choose: 'Choisissez la couleur', noFit: 'Elle ne passe pas', onlyTwo: 'Seul un 2 répond',
     two: 'Hez 2', skip: 'Matl3abch', skipped: 'Passe', oneLeft: 'Une carte !', roundWon: 'Manche gagnée', roundTo: (n: string) => `Manche pour ${n}`, left: (n: number) => (n === 1 ? '1 carte en main' : `${n} cartes en main`), empty: 'Plus de cartes',
     intro: 'Chacun pour soi, de 2 à 4 joueurs. Videz votre main le premier pour gagner la manche.',
@@ -38,6 +38,7 @@ const fr = {
       { title: 'Le 1 : matl3abch', text: 'Le joueur suivant passe son tour. À deux, vous rejouez.', ex: [['swords-01', 'swords-04', 'Le suivant ne joue pas']] },
       { title: 'Le 7 : la couleur', text: 'Il se pose sur sa couleur ou sur un autre 7, et vous choisissez la couleur à suivre. Une option permet de le poser sur n’importe quelle carte.', ex: [['clubs-07', 'clubs-10', 'Vous choisissez la couleur']] },
       { title: 'Gagner', text: 'Le premier sans carte gagne la manche, même avec un 1, un 2 ou un 7. Le premier à 3 manches gagne la partie. Vous pouvez choisir 1 ou 5 dans les réglages.', ex: [] },
+      { title: 'Jusqu’au dernier', text: 'Une option pour 3 ou 4 joueurs : quand quelqu’un vide sa main, les autres continuent sans lui. La manche s’arrête quand un seul joueur a encore des cartes : il perd. Le premier sorti gagne toujours la manche.', ex: [] },
     ] as Section[],
   },
   dama: {
@@ -121,7 +122,7 @@ const en: Dict = {
   game: 'Game', suits: { coins: 'Coins', cups: 'Cups', swords: 'Swords', clubs: 'Clubs' },
   hez: {
     name: 'Hez 2', players: (n) => `${n} players`, round: (n) => `Round ${n}`, rounds: (n) => `${n} rounds`, oneRound: '1 round', target: 'Rounds to win', start: 'Starting cards', wins: 'Rounds won',
-    jokerShort: '7 on anything', joker: 'A 7 goes on any card', hints: 'Darken cards that do not fit', invite: 'Come and play Hez 2 with me:',
+    jokerShort: '7 on anything', joker: 'A 7 goes on any card', lastShort: 'play to the last', last: 'Play to the last: whoever still holds cards loses', done: (n) => (n === 1 ? '1st, out!' : n === 2 ? '2nd, out!' : `${n}rd, out!`), loser: 'Last, loses', lostRound: 'You are the last one', lastTo: (n) => `${n} is the last one`, hints: 'Darken cards that do not fit', invite: 'Come and play Hez 2 with me:',
     pack: 'Draw', draw: 'Draw a card', take: (n) => `Take ${n} cards`, answer: 'Answer with a 2', choose: 'Choose the suit', noFit: 'It does not fit', onlyTwo: 'Only a 2 answers',
     two: 'Hez 2', skip: 'Matl3abch', skipped: 'Skipped', oneLeft: 'One card!', roundWon: 'You won the round', roundTo: (n) => `Round to ${n}`, left: (n) => (n === 1 ? '1 card in hand' : `${n} cards in hand`), empty: 'No cards left',
     intro: 'Everyone for themselves, 2 to 4 players. Empty your hand first to win the round.',
@@ -132,6 +133,7 @@ const en: Dict = {
       { title: 'The 1: matl3abch', text: 'The next player misses their turn. With two players, you play again.', ex: [['swords-01', 'swords-04', 'The next player does not play']] },
       { title: 'The 7: the suit', text: 'It goes on its own suit or on another 7, and you choose the suit to follow. An option lets it go on any card.', ex: [['clubs-07', 'clubs-10', 'You choose the suit']] },
       { title: 'Winning', text: 'The first player with no cards wins the round, even with a 1, a 2 or a 7. The first to 3 rounds wins the match. You can choose 1 or 5 in the settings.', ex: [] },
+      { title: 'Play to the last', text: 'An option for 3 or 4 players: when someone empties their hand, the others go on without them. The round stops when only one player still has cards: that player loses. The first one out still wins the round.', ex: [] },
     ],
   },
   dama: {
@@ -214,7 +216,7 @@ const ar: Dict = {
   game: 'اللعبة', suits: { coins: 'الدهب', cups: 'الطبايق', swords: 'السيوف', clubs: 'الزراوط' },
   hez: {
     name: 'هز جوج', players: (n) => `${n} لاعبين`, round: (n) => `الجولة ${n}`, rounds: (n) => `${n} جولات`, oneRound: 'جولة وحدة', target: 'شحال من جولة للربحة', start: 'الكارطة فالبدية', wins: 'الجولات لي تربحو',
-    jokerShort: '7 فوق كلشي', joker: 'السبعة كتحط فوق أي كارطة', hints: 'ظلّم الكارطة لي ما كتدوزش', invite: 'أجي نلعبو هز جوج:',
+    jokerShort: '7 فوق كلشي', joker: 'السبعة كتحط فوق أي كارطة', lastShort: 'حتى للخر', last: 'ملي يسالي شي واحد كنكمّلو حتى للخر: لي بقات عندو الكارطة خسر', done: (n) => (n === 1 ? 'سالا اللول!' : `سالا ${n}`), loser: 'هو اللخر، خسر', lostRound: 'نتا هو اللخر', lastTo: (n) => `${n} هو اللخر`, hints: 'ظلّم الكارطة لي ما كتدوزش', invite: 'أجي نلعبو هز جوج:',
     pack: 'هز', draw: 'هز كارطة', take: (n) => `هز ${n} كارطات`, answer: 'جاوب بجوج', choose: 'ختار النوع', noFit: 'ما كتدوزش', onlyTwo: 'غير جوج لي كتجاوب',
     two: 'هز جوج', skip: 'ما تلعبش', skipped: 'ما لعبش', oneLeft: 'بقات كارطة!', roundWon: 'ربحتي الجولة', roundTo: (n) => `الجولة ل${n}`, left: (n) => (n === 1 ? 'كارطة وحدة فاليد' : `${n} كارطات فاليد`), empty: 'سالا الكارطة',
     intro: 'كل واحد على راسو، من 2 حتى ل 4 لاعبين. خوي يديك هو اللول باش تربح الجولة.',
@@ -225,6 +227,7 @@ const ar: Dict = {
       { title: '1: ما تلعبش', text: 'لي موراك كتمشي عليه النوبة. إلا كنتو جوج، كتعاود تلعب نتا.', ex: [['swords-01', 'swords-04', 'لي موراك ما كيلعبش']] },
       { title: '7: بدل النوع', text: 'كتحط على النوع ديالها ولا على 7 أخرى، ونتا كتختار النوع لي غادي يتلعب. كاين اختيار باش تحطها فوق أي كارطة.', ex: [['clubs-07', 'clubs-10', 'نتا كتختار النوع']] },
       { title: 'الربحة', text: 'اللول لي سالا الكارطة كيربح الجولة، واخا ب 1 ولا 2 ولا 7. اللول لي وصل ل 3 جولات كيربح اللعبة. تقدر تختار 1 ولا 5 فالإعدادات.', ex: [] },
+      { title: 'حتى للخر', text: 'اختيار ل 3 ولا 4 د اللاعبين: ملي شي واحد يسالي الكارطة، الباقيين كيكمّلو بلا بيه. الجولة كتسالا ملي يبقى غير واحد عندو الكارطة: هو لي خسر. واللول لي سالا ديما هو لي ربح الجولة.', ex: [] },
     ],
   },
   dama: {

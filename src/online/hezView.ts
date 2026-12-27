@@ -10,6 +10,7 @@ export function hezFrom(s: HezState, seat: number): HezState {
   const n = s.config.seats, rel = (x: number) => (x - seat + n) % n;
   return {
     ...s, dealer: rel(s.dealer), turn: rel(s.turn), winner: s.winner === null ? null : rel(s.winner), wins: turn(s.wins, seat),
+    out: (s.out ?? []).map(rel), loser: s.loser == null ? null : rel(s.loser),
     deck: s.deck.map(() => HIDDEN), hands: turn(s.hands, seat).map((h, i) => (i ? h.map(() => HIDDEN) : h)),
   };
 }

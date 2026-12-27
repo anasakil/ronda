@@ -30,6 +30,7 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
           <Choice label={t.hez.target} value={s.hezWins} options={n(1, 3, 5)} onChange={(hezWins) => set({ hezWins })} />
           <Choice label={t.hez.start} value={s.hezHand} options={n(4, 5, 7)} onChange={(hezHand) => set({ hezHand })} />
           <Toggle on={s.joker} onChange={(joker) => set({ joker })}>{t.hez.joker}</Toggle>
+          {!cup && s.hezSeats > 2 && <Toggle on={s.hezLast} onChange={(hezLast) => set({ hezLast })}>{t.hez.last}</Toggle>}
         </>
       )}
       {s.game === 'kant' && (
@@ -52,7 +53,7 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
 /** The rules of an open table in a few words, so that guests know them before they play. */
 export function RuleLine({ t, config: c }: { t: Dict; config: AnyConfig }) {
   const list = isDamaConfig(c) ? [rounds(t, c.wins), c.nfakh ? t.dama.nfakh : t.dama.mustLong]
-    : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : [])]
+    : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : []), ...(c.last && c.seats > 2 ? [t.hez.lastShort] : [])]
       : isKantConfig(c) ? [`${c.target} ${t.points}`]
         : [`${c.target} ${t.points}`, ...(c.lastCard ? [t.lastShort] : []), ...(c.firstFour && c.seats === 4 ? [t.fourShort] : [])];
   return <p className="rule-line">{list.join(', ')}</p>;

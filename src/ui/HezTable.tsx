@@ -76,7 +76,9 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
   const mustDraw = myTurn && !can;
   const top = game.pile.at(-1)!;
   const called = top.rank === 7 && game.pile.length > 1;
+  const myPlace = (game.out ?? []).indexOf(0) + 1;
   const status = game.phase === 'deal' ? t.dealing
+    : playing && myPlace && !watching ? t.hez.done(myPlace)
     : myTurn ? (seven ? t.hez.choose : refused ? (game.owed ? t.hez.onlyTwo : t.hez.noFit) : byTouch && picked ? t.tapAgain
       : game.owed ? (can ? t.hez.answer : t.hez.take(game.owed)) : mustDraw ? t.hez.draw : !learned ? t.swipe : t.yourTurn)
       : playing ? t.turnOf(names[turn]) : '';
@@ -125,6 +127,7 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
                 {seat > 0 && config.wins > 1 && <Wins n={game.wins[seat]} of={config.wins} label={t.hez.wins} />}
                 {skip?.seat === seat && <span key={`s${view.key}`} className="bubble quick">{t.hez.skipped}</span>}
                 {events.map((e) => e.type === 'last' && e.seat === seat && <span key={`l${view.key}`} className="bubble quick">{t.hez.oneLeft}</span>)}
+                {events.map((e) => e.type === 'out' && e.seat === seat && <span key={`o${view.key}`} className="bubble quick">{t.hez.done(e.place)}</span>)}
                 {events.map((e) => e.type === 'drew' && e.seat === seat && seat > 0 && <span key={`d${view.key}`} className="bubble quick">+{e.n}</span>)}
               </SeatFace>
             ))}
@@ -173,15 +176,19 @@ function HezResults({ game, t, names, avatars, online, onNext, onAgain, onHome }
   if (!show) return null;
   const watching = !!online?.table?.watching;
   const over = game.phase === 'over', mine = game.winner === 0 && !watching;
-  const title = over ? (watching ? t.watch.won(names[game.winner!]) : mine ? t.won : t.lost) : mine ? t.hez.roundWon : t.hez.roundTo(names[game.winner!]);
-  const order = names.map((_, i) => i).sort((a, b) => game.wins[b] - game.wins[a] || game.hands[a].length - game.hands[b].length);
+  const loser = game.config.last ? game.loser ?? null : null;
+  const title = over ? (watching ? t.watch.won(names[game.winner!]) : mine ? t.won : t.lost)
+    : loser !== null ? (loser === 0 && !watching ? t.hez.lostRound : t.hez.lastTo(names[loser])) : mine ? t.hez.roundWon : t.hez.roundTo(names[game.winner!]);
+  // Playing to the last, the round ranks everyone by the order they went out, and the loser comes last.
+  const place = (i: number) => { const k = (game.out ?? []).indexOf(i); return k < 0 ? 99 : k; };
+  const order = names.map((_, i) => i).sort(loser !== null ? (a, b) => place(a) - place(b) : (a, b) => game.wins[b] - game.wins[a] || game.hands[a].length - game.hands[b].length);
   return (
     <Sheet label={title} title={title} className={`results ${mine || (over && watching) ? 'win' : ''}`}>
       <ol className="ranks">
         {order.map((i) => (
-          <li key={i} className={i === game.winner ? 'first' : ''}>
+          <li key={i} className={i === game.winner ? 'first' : i === loser ? 'loser' : ''}>
             <span className="portrait"><Avatar seat={avatars[i]} /></span>
-            <span dir="auto"><strong>{names[i]}</strong><small>{game.hands[i].length ? t.hez.left(game.hands[i].length) : t.hez.empty}</small></span>
+            <span dir="auto"><strong>{names[i]}</strong><small>{i === loser ? t.hez.loser : game.hands[i].length ? t.hez.left(game.hands[i].length) : t.hez.empty}</small></span>
             {game.config.wins > 1 && <Wins n={game.wins[i]} of={game.config.wins} label={t.hez.wins} />}
           </li>
         ))}
