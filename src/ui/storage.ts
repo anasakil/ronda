@@ -8,7 +8,7 @@ import type { Lang } from './i18n';
 
 export type GameName = 'ronda' | 'hez' | 'kant' | 'dama';
 export type TableName = 'zarbia' | 'green';
-export interface Settings { damaWins: 1 | 2 | 3; nfakh: boolean; table: TableName; game: GameName; kantTarget: 3 | 5 | 7; hezSeats: 2 | 3 | 4; hezHand: 4 | 5 | 7; hezWins: 1 | 3 | 5; joker: boolean; lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; deck: DeckName; lastCard: boolean; firstFour: boolean; hints: boolean; oneTap: boolean }
+export interface Settings { damaWins: 1 | 2 | 3; nfakh: boolean; table: TableName; game: GameName; kantTarget: 3 | 5 | 7; hezSeats: 2 | 3 | 4; hezHand: 4 | 5 | 7; hezWins: 1 | 3 | 5; joker: boolean; hezLast: boolean; lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; deck: DeckName; lastCard: boolean; firstFour: boolean; hints: boolean; oneTap: boolean }
 export interface Saved { game: GameState; level: Level }
 export interface Record_ { won: number; lost: number }
 
@@ -31,9 +31,9 @@ const browserLang = (): Lang => {
   return l === 'ar' || l === 'en' ? l : 'fr';
 };
 export const loadSettings = (): Settings => ({
-  table: 'zarbia', game: 'ronda', damaWins: 2, nfakh: true, kantTarget: 5, hezSeats: 2, hezHand: 5, hezWins: 3, joker: false, lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, deck: 'maroc', lastCard: true, firstFour: true, hints: true, oneTap: false, ...load('settings', {}),
+  table: 'zarbia', game: 'ronda', damaWins: 2, nfakh: true, kantTarget: 5, hezSeats: 2, hezHand: 5, hezWins: 3, joker: false, hezLast: false, lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, deck: 'maroc', lastCard: true, firstFour: true, hints: true, oneTap: false, ...load('settings', {}),
 });
-export const hezConfig = (s: Settings): HezConfig => ({ game: 'hez', seats: s.hezSeats, hand: s.hezHand, wins: s.hezWins, joker: s.joker });
+export const hezConfig = (s: Settings): HezConfig => ({ game: 'hez', seats: s.hezSeats, hand: s.hezHand, wins: s.hezWins, joker: s.joker, last: s.hezLast });
 export const kantConfig = (s: Settings): KantConfig => ({ game: 'kant', seats: 4, target: s.kantTarget });
 export const damaConfig = (s: Settings): DamaConfig => ({ game: 'dama', seats: 2, wins: s.damaWins, nfakh: s.nfakh });
 /** Tournament matches are 1 against 1. Kant Copy needs four players, so it has none. */

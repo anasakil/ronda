@@ -61,18 +61,47 @@ describe('hez 2', () => {
     expect([state.phase, state.winner, state.wins]).toEqual(['roundEnd', 0, [1, 0]]);
     expect(moveHez(table('coins-05', ['coins-02', 'cups-02'], { wins: [2, 2] }), { t: 'play', id: 'coins-02' }).state.phase).toBe('over');
   });
+  it('playing to the last: the round goes on without the first one out, until one player is left with cards', () => {
+    const last = { last: true };
+    let s = table('coins-05', ['coins-06', 'cups-05 cups-04', 'coins-03 swords-03'], {}, last);
+    let step = moveHez(s, { t: 'play', id: 'coins-06' });
+    s = step.state;
+    expect([s.phase, s.winner, s.wins, s.out, s.turn]).toEqual(['play', 0, [1, 0, 0], [0], 1]);
+    expect(step.events).toContainEqual({ type: 'out', seat: 0, place: 1 });
+    // The seat that went out is passed over.
+    s = moveHez(s, { t: 'draw' }).state;
+    expect(s.turn).toBe(2);
+    s = moveHez(s, { t: 'play', id: 'coins-03' }).state;
+    expect(s.turn).toBe(1);
+    s = moveHez({ ...s, hands: [[], cards('cups-03'), cards('swords-03')], pile: cards('coins-05 coins-03'), suit: 'coins' }, { t: 'play', id: 'cups-03' }).state;
+    expect([s.phase, s.out, s.loser, s.wins]).toEqual(['roundEnd', [0, 1], 2, [1, 0, 0]]);
+  });
+  it('playing to the last, a 2 or a 1 that empties a hand still counts for the next one in play', () => {
+    const s = table('coins-05', ['coins-02', 'cups-05', 'swords-05 swords-06', 'clubs-05'], {}, { last: true });
+    const two = moveHez(s, { t: 'play', id: 'coins-02' }).state;
+    expect([two.phase, two.owed, two.turn]).toEqual(['play', 2, 1]);
+    const one = moveHez(table('coins-05', ['coins-01', 'cups-05', 'swords-05', 'clubs-05'], {}, { last: true }), { t: 'play', id: 'coins-01' }).state;
+    expect(one.turn).toBe(2);
+  });
+  it('without the rule, or with two players, the first empty hand still ends the round', () => {
+    const off = moveHez(table('coins-05', ['coins-06', 'cups-05', 'swords-05']), { t: 'play', id: 'coins-06' }).state;
+    expect([off.phase, off.loser]).toEqual(['roundEnd', null]);
+    const duo = moveHez(table('coins-05', ['coins-06', 'cups-05'], {}, { last: true }), { t: 'play', id: 'coins-06' }).state;
+    expect([duo.phase, duo.loser]).toEqual(['roundEnd', 1]);
+  });
   it('thousands of simulated moves always keep 40 cards, and harder computers win more', () => {
     const r = rng(11);
     const wins = [0, 0];
     for (let m = 0; m < 300; m++) {
       const seats = ([2, 3, 4] as const)[m % 3];
-      let s = newHez({ game: 'hez', seats, hand: ([4, 5, 7] as const)[m % 3], wins: 1, joker: m % 2 === 0 }, r), n = 0;
+      let s = newHez({ game: 'hez', seats, hand: ([4, 5, 7] as const)[m % 3], wins: 1, joker: m % 2 === 0, last: m % 4 < 2 }, r), n = 0;
       s = dealHez(s);
       while (s.phase === 'play' && n++ < 3000) {
         s = moveHez(s, chooseHez(s, 'normal', r), r).state;
         if (new Set([...s.deck, ...s.pile, ...s.hands.flat()].map((c) => c.id)).size !== 40) throw new Error('cards lost');
       }
       expect(s.phase).toBe('over');
+      if (s.config.last) expect(s.out!.length).toBe(seats - 1);
     }
     for (let m = 0; m < 1500; m++) {
       let s = dealHez(newHez({ game: 'hez', seats: 2, hand: 5, wins: 1, joker: false }, r));
