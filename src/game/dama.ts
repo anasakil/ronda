@@ -242,9 +242,9 @@ export function chooseDama(s: DamaState, level: Level, rng: Rng = Math.random, b
   return play(order.filter((o) => o.v >= order[0].v - spread)[Math.floor(rng() * order.filter((o) => o.v >= order[0].v - spread).length)].m);
 }
 
-/** Times in ms, shared by the browser and the server. */
-export const DAMA_TIME = { step: 290, start: 750, blow: 450 };
-export const damaShown = (s: DamaState) => (s.last ? s.last.path.length * DAMA_TIME.step + 60 : DAMA_TIME.blow);
+/** Times in ms, shared by the browser and the server. `blow` and `run` leave the announcement on screen before the next move. */
+export const DAMA_TIME = { step: 290, start: 750, blow: 700, run: 700 };
+export const damaShown = (s: DamaState) => (s.last ? s.last.path.length * DAMA_TIME.step + (s.last.taken.length > 2 ? DAMA_TIME.run : 60) : DAMA_TIME.blow);
 
 /** The same match seen from the other side of the board. */
 export function flipDama(s: DamaState): DamaState {

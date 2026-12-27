@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { DECK } from '../game/cards';
 import { teamOf, type GameState, type LogKey } from '../game/engine';
 import { Avatar } from './Avatar';
+import { Call } from './Call';
 import { Back, Face } from './CardView';
 import { type Dict, type Lang } from './i18n';
-import { HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon, Star } from './icons';
+import { HomeIcon, MuteIcon, RulesIcon, Rosette, SoundIcon } from './icons';
 import { layout } from './layout';
 import { at, avatarsOf, calm, EndActions, namesOf, Count, SeatFace, Talk, useHand, useKeys, useSize } from './parts';
 import { load, save } from './storage';
@@ -39,13 +40,10 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
   const hand = watching ? [] : game.hands[0];
   // A visitor sees the back of every hand.
   if (board && watching) for (const c of game.hands[0]) if (board.places[c.id]) board.places[c.id].face = false;
-  // A darba lands hard: the table takes the hit.
+  // A darba is felt in the hand.
   useEffect(() => {
     if (!calls.some((c) => c.names.some((n) => n.startsWith('c')))) return;
     try { navigator.vibrate?.(calls[0].points >= 5 ? [30, 40, 60] : 25); } catch { /* not supported */ }
-    if (calm()) return;
-    const f = calls[0].points >= 5 ? 9 : 4;
-    ref.current?.animate([{ transform: 'none' }, { transform: `translate(${-f}px, ${f / 2}px)` }, { transform: `translate(${f}px, ${-f / 2}px)` }, { transform: `translate(${-f / 2}px, 0)` }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
   }, [calls]);
 
   const [learned, setLearned] = useState(() => load('learned', false) || !matchMedia('(pointer: coarse)').matches);
@@ -123,19 +121,11 @@ export function Table({ g, online, t, lang, sound, hints, oneTap, onSound, onHom
             {game.deck.length > 0 && <Count n={game.deck.length} p={{ x: board.deck.x, y: board.deck.y + board.ch * board.pileScale[1] * 0.5 }} label={t.left} />}
             {game.piles.map((p, i) => p.length > 0 && <Count key={i} n={p.length} p={{ x: board.piles[i].x, y: board.piles[i].y + board.ch * board.pileScale[i] * 0.5 }} label={t.cards} />)}
 
-            <div className="calls" style={at(board.center)} aria-live="polite">
+            <div className="calls" style={{ top: board.center.y }} aria-live="polite">
               {calls.map((c, i) => (
-                <div key={c.key} className={`call ${c.team ? 'theirs' : ''} ${c.points >= 5 ? 'big' : ''}`} style={{ '--at': `${i * TIME.call}ms` } as CSSProperties}>
-                  {c.names.includes('missa') && <span className="ripple"><Star /><Star /></span>}
-                  <span className="stamp">
-                    <Star />
-                    <span className="call-text" dir="auto">
-                      <small>{teamNames[c.team]}</small>
-                      <strong>{c.names.map((n) => <span key={n}>{t[n]}</span>)}</strong>
-                      <b>+{c.points}</b>
-                    </span>
-                  </span>
-                </div>
+                <Call key={c.key} good={!c.team} big={c.points >= 5} wait={i * TIME.call} last={TIME.call} faces={four ? [avatars[c.team], avatars[c.team + 2]] : [avatars[c.team]]} name={teamNames[c.team]} worth={`+${c.points}`}>
+                  {c.names.map((n) => <span key={n}>{t[n]}</span>)}
+                </Call>
               ))}
             </div>
           </>

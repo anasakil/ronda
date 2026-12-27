@@ -2,9 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEven
 import { DECK } from '../game/cards';
 import { hasFour, SIGNS, type KantState } from '../game/kant';
 import { Avatar } from './Avatar';
+import { Call } from './Call';
 import { Back, Face } from './CardView';
 import { type Dict, type Lang } from './i18n';
-import { HomeIcon, MuteIcon, Rosette, RulesIcon, SignFace, SoundIcon, Star } from './icons';
+import { HomeIcon, MuteIcon, Rosette, RulesIcon, SignFace, SoundIcon } from './icons';
 import { kantLayout } from './kantLayout';
 import { Mover } from './motion';
 import { at, avatarsOf, calm, EndActions, namesOf, SeatFace, Talk, useHand, useSize } from './parts';
@@ -139,12 +140,12 @@ export function KantTable({ g, online, t, lang, sound, hints, onSound, onHome, o
             </>}
             {online && !watching && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['darba', 'hez']} />}
 
-            <div className="calls" style={at(board.center)} aria-live="assertive">
+            <div className="calls" style={{ top: board.center.y }} aria-live="assertive">
               {motion === 'deal' && playing && secret && (
-                <div key={`r${game.round}`} className="call reveal"><span className="stamp"><Star /><span className="call-text" dir="auto"><small>{t.kant.yourSign}</small><SignFace sign={secret} /><strong>{t.kant.signs[secret]}</strong></span></span></div>
+                <Call key={`r${game.round}`} good last={2600} icon={<SignFace sign={secret} />} name={t.kant.yourSign}>{t.kant.signs[secret]}</Call>
               )}
               {result && (
-                <div key={`c${game.round}`} className={`call big ${result.by % 2 ? 'theirs' : ''}`}><span className="stamp"><Star /><span className="call-text" dir="auto"><small>{names[result.by]}</small><strong>{result.call === 'kant' ? 'Kant !' : 'Copy !'}</strong></span></span></div>
+                <Call key={`c${game.round}`} good={result.by % 2 === 0} big last={1500} faces={[avatars[result.by]]} name={names[result.by]}>{result.call === 'kant' ? 'Kant !' : 'Copy !'}</Call>
               )}
             </div>
           </>

@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DECK, SUITS, type Suit } from '../game/cards';
 import { fits, mainSuit, type HezState } from '../game/hez';
 import { Avatar } from './Avatar';
+import { Call } from './Call';
 import { Back, Face } from './CardView';
 import { hezLayout } from './hezLayout';
 import { type Dict, type Lang } from './i18n';
-import { HomeIcon, MuteIcon, Rosette, RulesIcon, SoundIcon, Star, SuitIcon } from './icons';
+import { HomeIcon, MuteIcon, Rosette, RulesIcon, SoundIcon, SuitIcon } from './icons';
 import { Mover } from './motion';
 import { at, avatarsOf, calm, EndActions, namesOf, Count, SeatFace, Talk, useHand, useKeys, useSize, Wins } from './parts';
 import { Sheet } from './Sheet';
@@ -132,17 +133,12 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
             <span className={`status ${myTurn ? 'on' : ''}`} style={{ ...at(board.status), maxWidth: board.statusWidth }} dir="auto" role="status">{status}</span>
             {online && !watching && <Talk online={online} t={t} x={board.seats[0].x} y={board.seats[0].y - board.avatar / 2} skip={['darba']} />}
 
-            <div className="calls" style={at(board.center)} aria-live="polite">
+            <div className="calls" style={{ top: board.center.y }} aria-live="polite">
               {playing && (two || skip || suit) && (
-                <div key={view.key} className={`call ${two?.seat === 0 || skip?.seat === 0 ? 'theirs' : ''} ${two && two.owed > 2 ? 'big' : ''}`}>
-                  <span className="stamp"><Star />
-                    <span className="call-text" dir="auto">
-                      {two && <><small>{names[two.seat]}</small><strong>{t.hez.two}</strong><b>+{two.owed}</b></>}
-                      {skip && <><small>{names[skip.seat]}</small><strong>{t.hez.skip}</strong></>}
-                      {suit && <><SuitIcon suit={suit.suit} /><strong>{t.suits[suit.suit]}</strong></>}
-                    </span>
-                  </span>
-                </div>
+                <Call key={view.key} good={two ? two.seat !== 0 : skip ? skip.seat !== 0 : true} big={!!two && two.owed > 2} faces={two || skip ? [avatars[(two ?? skip)!.seat]] : []} icon={suit && <SuitIcon suit={suit.suit} />}
+                  name={two || skip ? names[(two ?? skip)!.seat] : undefined} worth={two ? `+${two.owed}` : undefined}>
+                  {two ? t.hez.two : skip ? t.hez.skip : t.suits[suit!.suit]}
+                </Call>
               )}
             </div>
 

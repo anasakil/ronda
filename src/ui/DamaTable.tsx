@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { damaMoves, dark, DAMA_TIME, dueMoves, type DamaRun, type DamaState } from '../game/dama';
 import { Avatar } from './Avatar';
+import { Call } from './Call';
 import { CapFace } from './capArt';
 import { damaLayout } from './damaLayout';
 import type { Dict, Lang } from './i18n';
-import { HomeIcon, MuteIcon, Rosette, RulesIcon, SoundIcon, Star } from './icons';
+import { HomeIcon, MuteIcon, Rosette, RulesIcon, SoundIcon } from './icons';
 import { Mover } from './motion';
 import type { Place } from './layout';
 import { at, avatarsOf, calm, EndActions, namesOf, SeatFace, Talk, useHand, useSize, Wins } from './parts';
@@ -152,7 +153,8 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
   const helped = hints && !config.nfakh && mustTake ? new Set(due.map((r) => caps[r.from]!.id)) : null;
   const status = myTurn ? note || (sel ? t.dama.where : !config.nfakh && mustTake ? t.dama.mustTake : t.yourTurn) : playing ? t.turnOf(names[game.turn]) : '';
   const run = view.motion === 'move' && game.last && game.last.taken.length > 2 ? game.last.taken.length : 0;
-  const showing = Math.max(0, view.hold - 60);
+  const taker = game.phase === 'play' ? 1 - game.turn : game.winner === 1 ? 1 : 0;
+  const showing = Math.max(0, view.hold - (run ? DAMA_TIME.run : 60));
 
   return (
     <main className="game dama">
@@ -199,9 +201,9 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
             {config.nfakh && !watching && <button className={`blow ${hints && myTurn && game.missed.length ? 'now' : ''}`} style={at(lay.blow)} disabled={!myTurn} dir="auto" onClick={blow}>{t.dama.blow}</button>}
             {online && !watching && <Talk online={online} t={t} x={lay.seats[0].x} y={lay.seats[0].y - lay.avatar / 2} skip={['darba', 'hez']} />}
 
-            <div className="calls" style={at({ x: w / 2, y: lay.y + lay.size / 2 })} aria-live="polite">
-              {view.blown !== null && <div key={`n${view.key}`} className={`call ${view.blown ? 'theirs' : ''}`}><span className="stamp"><Star /><span className="call-text" dir="auto"><small>{names[view.blown]}</small><strong>{t.dama.blow}</strong></span></span></div>}
-              {run > 0 && <div key={`r${view.key}`} className={`call ${game.phase === 'play' ? (game.turn ? '' : 'theirs') : game.winner ? 'theirs' : ''}`} style={{ '--wait': `${showing}ms` } as React.CSSProperties}><span className="stamp"><Star /><span className="call-text" dir="auto"><small>{t.dama.run}</small><b>×{run}</b></span></span></div>}
+            <div className="calls" style={{ top: lay.y + lay.size / 2 }} aria-live="polite">
+              {view.blown !== null && <Call key={`n${view.key}`} last={950} good={!view.blown} faces={[avatars[view.blown]]} name={names[view.blown]}>{t.dama.blow}</Call>}
+              {run > 0 && <Call key={`r${view.key}`} last={950} good={!taker} wait={showing} faces={[avatars[taker]]} name={names[taker]} worth={`×${run}`}>{t.dama.run}</Call>}
             </div>
           </>
         )}
@@ -209,7 +211,7 @@ export function DamaTable({ g, online, t, lang, sound, hints, onSound, onHome, o
 
       {online && !online.linked && <p className="offline" role="status">{t.on.reconnecting}</p>}
       {(game.phase === 'roundEnd' || game.phase === 'over') && !modalOpen && (
-        <DamaResults key={game.round} wait={view.hold + 900} game={game} t={t} names={names} avatars={avatars} online={online} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
+        <DamaResults key={game.round} wait={view.hold + (run ? 350 : 900)} game={game} t={t} names={names} avatars={avatars} online={online} onNext={g.goNextRound} onAgain={onAgain} onHome={onHome} />
       )}
     </main>
   );

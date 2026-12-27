@@ -134,3 +134,4 @@ Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama ap
 - Every panel is a `Sheet`: from the bottom edge on a phone, centred on a wide screen, title and buttons always in view. Choices are lines (`Choice`, `Toggle`, `Pick` in `controls.tsx`).
 - Reem Kufi is kept for game names, scores and codes. Everything else is Readex Pro.
 - Repeating animations change opacity or transform only. No `filter` and no animated `box-shadow` on the table: they are drawn again at every frame.
+- What happens on the table (Ronda, Darba, Hez 2, Kant, Nfakh…) is announced by one component, `Call`: a band across the middle with who, what and the points on a zellige star.
