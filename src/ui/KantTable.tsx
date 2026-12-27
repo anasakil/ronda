@@ -142,7 +142,7 @@ export function KantTable({ g, online, t, lang, sound, hints, onSound, onHome, o
 
             <div className="calls" style={{ top: board.center.y }} aria-live="assertive">
               {motion === 'deal' && playing && secret && (
-                <Call key={`r${game.round}`} good last={2600} icon={<SignFace sign={secret} />} name={t.kant.yourSign}>{t.kant.signs[secret]}</Call>
+                <Call key={`r${game.round}`} good last={1700} icon={<SignFace sign={secret} />} name={t.kant.yourSign}>{t.kant.signs[secret]}</Call>
               )}
               {result && (
                 <Call key={`c${game.round}`} good={result.by % 2 === 0} big last={1500} faces={[avatars[result.by]]} name={names[result.by]}>{result.call === 'kant' ? 'Kant !' : 'Copy !'}</Call>
