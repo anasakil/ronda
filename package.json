@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p worker && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p worker && vite build && node scripts/seo.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "cards": "node scripts/import-cards.mjs",
