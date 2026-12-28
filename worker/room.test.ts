@@ -12,6 +12,7 @@ import type { AnyConfig, AnyGame } from '../src/online/protocol';
 import { botola, CUP_MAX, myMatch, places, playoff, reachable, standings, type FromCup } from '../src/online/cup';
 import { isWahda, wahdaFits, type WahdaMove, type WahdaState } from '../src/game/wahda';
 import { fillWahda, prepareWahda } from '../src/online/wahdaView';
+import { GOAL, isParchis, parchisOptions, type ParchisMove, type ParchisState } from '../src/game/parchis';
 import { CupRoom } from './cup';
 import { LIMIT, Room } from './room';
 
@@ -44,7 +45,7 @@ describe('room', () => {
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game) || isWahda(m.game)) continue;
+          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game) || isWahda(m.game) || isParchis(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -325,7 +326,7 @@ describe('visitors', () => {
           if (!('game' in m) || !m.game) continue;
           seen++;
           const g = m.game;
-          if (isDama(g)) { screen = g; continue; }
+          if (isDama(g) || isParchis(g)) { screen = g; continue; }
           if (isWahda(g)) {
             expect([...g.deck, ...g.hands.flat()].every((c) => c.id === '?')).toBe(true); expect(g.drawn ?? '?').toBe('?');
             const f = fillWahda(g, m.t === 'round' ? null : screen as WahdaState | null);
@@ -446,5 +447,50 @@ describe('tournament', () => {
     T.wait(LIMIT.show + 10);
     expect(T.room.news()).toMatchObject({ winner: 1 });
     expect(T.inbox.b.at(-1)).toMatchObject({ t: 'table', table: { walkover: 0, cup: 'TABCD' } });
+  });
+});
+
+describe('parchis room', () => {
+  const open = (seats: 2 | 3 | 4, names: string[], wins: 1 | 2 = 1) => {
+    let seed = seats * 7;
+    const T = { now: 1000, inbox: {} as Record<string, ToClient[]>, room: null as unknown as Room };
+    T.room = new Room(Room.create('PARCH', { game: 'parchis', seats, wins }, 'hard', T.now), (t, m) => (T.inbox[t] ??= []).push(structuredClone(m)), () => true,
+      () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; });
+    names.forEach((n, i) => T.room.hello(n, n, i, T.now));
+    T.room.message('a', { t: 'start' }, T.now);
+    return T;
+  };
+  const move = (T: ReturnType<typeof open>, who: string, m: ParchisMove) => T.room.message(who, { t: 'parchis', move: m }, T.now);
+  it('plays whole matches online, and every chair sees itself first on the same board', () => {
+    for (const [seats, names, wins] of [[2, ['a', 'b'], 2], [3, ['a', 'b'], 1], [4, ['a', 'b', 'c', 'd'], 1]] as [2 | 3 | 4, string[], 1 | 2][]) {
+      const T = open(seats, names, wins);
+      const game = () => T.room.s.game as ParchisState;
+      for (let i = 0; i < 20000 && game().phase !== 'over'; i++) {
+        const g = game(), who = g.phase === 'play' ? T.room.s.chairs[g.turn].token : null;
+        if (who) { const o = parchisOptions(g); move(T, who, o.length ? { t: 'move', piece: o[o.length - 1].piece } : { t: 'roll' }); }
+        else if (g.phase === 'roundEnd') names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
+        else { T.now = Math.max(T.now, T.room.s.due!.at); T.room.tick(T.now); }
+        for (const n of names) {
+          // What a chair has been told last is what is on the board now.
+          const m = T.inbox[n].splice(0).filter((x) => 'game' in x && x.game && isParchis(x.game)).at(-1);
+          if (!m || !('game' in m) || !m.game || !isParchis(m.game)) continue;
+          const seat = T.room.s.chairs.findIndex((c) => c.token === n), real = game();
+          expect(m.game.pieces[0]).toEqual(real.pieces[seat]);
+          expect(m.game.colours[0]).toBe(real.colours[seat]);
+          expect(m.game.turn).toBe((real.turn - seat + seats) % seats);
+        }
+      }
+      expect(game().phase).toBe('over');
+      expect(game().pieces[game().winner!].every((p) => p === GOAL)).toBe(true);
+      expect(Math.max(...game().wins)).toBe(wins);
+    }
+  });
+  it('refuses a throw out of turn and shows the real board again', () => {
+    const T = open(2, ['a', 'b']);
+    const g = T.room.s.game as ParchisState, other = g.turn ? 'a' : 'b';
+    T.inbox[other] = [];
+    move(T, other, { t: 'roll' });
+    expect(T.room.s.game).toBe(g);
+    expect(T.inbox[other].at(-1)!.t).toBe('sync');
   });
 });

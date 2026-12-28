@@ -2,6 +2,7 @@ import { isDamaConfig } from '../game/dama';
 import { isHezConfig } from '../game/hez';
 import { isWahdaConfig } from '../game/wahda';
 import { isKantConfig } from '../game/kant';
+import { isParchisConfig } from '../game/parchis';
 import type { AnyConfig } from '../online/protocol';
 import { Choice, Pick, Toggle } from './controls';
 import { gameName, recordOf, rounds, savedScore } from './games';
@@ -42,6 +43,12 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
           <Toggle on={s.stack} onChange={(stack) => set({ stack })}>{t.wahda.stack}</Toggle>
         </>
       )}
+      {s.game === 'parchis' && (
+        <>
+          {!cup && <Choice label={t.players} value={s.parchisSeats} options={n(2, 3, 4)} onChange={(parchisSeats) => set({ parchisSeats })} />}
+          <Choice label={t.parchis.target} value={s.parchisWins} options={n(1, 2, 3)} onChange={(parchisWins) => set({ parchisWins })} />
+        </>
+      )}
       {s.game === 'kant' && (
         <>
           <div className="row"><span>{t.players}</span><b>{t.teamsShort}</b></div>
@@ -64,6 +71,7 @@ export function RuleLine({ t, config: c }: { t: Dict; config: AnyConfig }) {
   const list = isDamaConfig(c) ? [rounds(t, c.wins), c.nfakh ? t.dama.nfakh : t.dama.mustLong]
     : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : []), ...(c.last && c.seats > 2 ? [t.hez.lastShort] : [])]
       : isWahdaConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.stack ? [t.wahda.stackShort] : [])]
+      : isParchisConfig(c) ? [c.wins === 1 ? t.parchis.oneGame : t.parchis.games(c.wins)]
       : isKantConfig(c) ? [`${c.target} ${t.points}`]
         : [`${c.target} ${t.points}`, ...(c.lastCard ? [t.lastShort] : []), ...(c.firstFour && c.seats === 4 ? [t.fourShort] : [])];
   return <p className="rule-line">{list.join(', ')}</p>;

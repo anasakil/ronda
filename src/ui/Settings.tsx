@@ -13,7 +13,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => <
 export function SettingsPage({ t, settings, set, onBack }: { t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; onBack: () => void }) {
   const top = useRef<HTMLHeadingElement>(null);
   useEffect(() => { top.current?.focus({ preventScroll: true }); }, []);
-  const hez = settings.game === 'hez' || settings.game === 'wahda', kant = settings.game === 'kant', dama = settings.game === 'dama';
+  const hez = settings.game === 'hez' || settings.game === 'wahda', kant = settings.game === 'kant', dama = settings.game === 'dama', parchis = settings.game === 'parchis';
   return (
     <main className="settings-page">
       <header>
@@ -55,8 +55,8 @@ export function SettingsPage({ t, settings, set, onBack }: { t: Dict; settings: 
           <div className="rows">
             <Choice label={t.language} value={settings.lang} options={LANGS.map(([l, name]) => [l, name])} onChange={(lang) => set({ lang })} />
             <Toggle on={settings.sound} onChange={(sound) => set({ sound })}>{t.sound}</Toggle>
-            <Toggle on={settings.hints} onChange={(hints) => set({ hints })}>{dama ? t.dama.hints : kant ? t.kant.hints : hez ? t.hez.hints : t.hints}</Toggle>
-            {!kant && !dama && <Toggle on={settings.oneTap} onChange={(oneTap) => set({ oneTap })}>{t.oneTap}</Toggle>}
+            {!parchis && <Toggle on={settings.hints} onChange={(hints) => set({ hints })}>{dama ? t.dama.hints : kant ? t.kant.hints : hez ? t.hez.hints : t.hints}</Toggle>}
+            {!kant && !dama && !parchis && <Toggle on={settings.oneTap} onChange={(oneTap) => set({ oneTap })}>{t.oneTap}</Toggle>}
           </div>
         </Group>
       </div>

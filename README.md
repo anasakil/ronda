@@ -6,6 +6,7 @@ Four Moroccan games in the browser, against the computer or online with friends,
 - **Hez 2** (hez jouj): 2 to 4 players, each for themselves, first to 1, 3 or 5 rounds.
 - **Dama** (الضامة): 1 against 1, 8 by 8, flying dames, nfakh as an option, first to 1, 2 or 3 rounds.
 - **Kant Copy**: 2 against 2, in real time, with a secret sign between partners, to 3, 5 or 7 points.
+- **Parchís** (البارتشي): 2 to 4 players, Spanish rules with one die, first to 1, 2 or 3 games.
 
 ## Run
 
@@ -48,6 +49,8 @@ npm run deploy       # puts it online at https://ronda.<your-name>.workers.dev
 | `src/ui/HezTable.tsx`, `useHez.ts`, `hezLayout.ts` | Hez 2 on screen. `parts.tsx` holds what both games share. |
 | `src/game/dama.ts` | Dama: rules and computer player. |
 | `src/ui/DamaTable.tsx`, `useDama.ts`, `damaLayout.ts`, `capArt.tsx` | Dama on screen. |
+| `src/game/parchis.ts` | Parchís: rules and computer player. |
+| `src/ui/ParchisTable.tsx`, `useParchis.ts`, `parchisArt.tsx`, `src/online/parchisView.ts` | Parchís on screen, and the board as each chair sees it. |
 | `src/ui/Cup.tsx`, `useCup.ts`, `src/online/cup.ts`, `worker/cup.ts` | Tournament: page, connection, messages, board. |
 | `src/ui/Plan.tsx` | The playoff drawing. |
 | `src/ui/GameRules.tsx` | The rules of a match: the step before playing, online, and in the settings. |
@@ -137,4 +140,5 @@ Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama ap
 - Reem Kufi is kept for game names, scores and codes. Everything else is Readex Pro.
 - Repeating animations change opacity or transform only. No `filter` and no animated `box-shadow` on the table: they are drawn again at every frame.
 - What happens on the table (Ronda, Darba, Hez 2, Kant, Nfakh…) is announced by one component, `Call`: a band across the middle with who, what and the points on a zellige star.
+- Parchís (`src/game/parchis.ts`, `src/ui/ParchisTable.tsx`): Spanish rules with one die, 5 to come out, 6 again (7 once all pieces are out), three 6s send the last piece home, 20 squares for taking and 10 for the goal, walls of two pieces. The board is drawn in code (`src/ui/parchisArt.tsx`) and turns so that every player has their colour at the bottom; online, the server throws the die.
 - Wa7da, called Dernière Carte in French and Last Card in English (`src/game/wahda.ts`, `src/ui/WahdaTable.tsx`): a colour-matching game with 108 cards. The deck is an original drawing made in code (`src/ui/wahdaArt.tsx`), with a different zellige tile for every colour, so it needs no image files. Do not replace it with the artwork or the name of a commercial game.

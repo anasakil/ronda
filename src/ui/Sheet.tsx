@@ -67,7 +67,7 @@ export function Rules({ t, first, onClose }: { t: Dict; first: GameName; onClose
           {s.boards && <div className="examples">{s.boards.map(([rows, caption]) => <figure key={caption} className="on-board"><MiniBoard rows={rows} /><figcaption>{caption}</figcaption></figure>)}</div>}
         </section>
       ))}
-      {game !== 'dama' && game !== 'wahda' && <p className="credit">{t.credit}</p>}
+      {game !== 'dama' && game !== 'wahda' && game !== 'parchis' && <p className="credit">{t.credit}</p>}
     </Sheet>
   );
 }

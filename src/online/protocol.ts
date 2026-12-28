@@ -4,10 +4,11 @@ import type { DamaConfig, DamaMove, DamaState } from '../game/dama';
 import type { HezConfig, HezEvent, HezMove, HezState } from '../game/hez';
 import type { KantConfig, KantMove, KantState } from '../game/kant';
 import type { WahdaConfig, WahdaEvent, WahdaMove, WahdaState } from '../game/wahda';
+import type { ParchisConfig, ParchisEvent, ParchisMove, ParchisState } from '../game/parchis';
 import type { Config, GameEvent, GameState, Seat } from '../game/engine';
 
-export type AnyConfig = Config | HezConfig | KantConfig | DamaConfig | WahdaConfig;
-export type AnyGame = GameState | HezState | KantState | DamaState | WahdaState;
+export type AnyConfig = Config | HezConfig | KantConfig | DamaConfig | WahdaConfig | ParchisConfig;
+export type AnyGame = GameState | HezState | KantState | DamaState | WahdaState | ParchisState;
 
 export const PHRASES = ['salam', 'mezyan', 'hhh', 'zreb', 'darba', 'hez', 'gg'] as const;
 export type Phrase = (typeof PHRASES)[number];
@@ -35,6 +36,7 @@ export type ToServer =
   | { t: 'dama'; move: DamaMove }
   | { t: 'kant'; move: KantMove }
   | { t: 'wahda'; move: WahdaMove }
+  | { t: 'parchis'; move: ParchisMove }
   | { t: 'ready' }
   | { t: 'say'; phrase: Phrase }
   | { t: 'leave' };
@@ -49,6 +51,7 @@ export type ToClient =
   | { t: 'hez'; seat: Seat; move: HezMove | null; game: HezState; events: HezEvent[]; limit: number | null }
   /** Wa7da: the deal when there is no move. */
   | { t: 'wahda'; seat: Seat; move: WahdaMove | null; game: WahdaState; events: WahdaEvent[]; limit: number | null }
+  | { t: 'parchis'; seat: Seat; move: ParchisMove; game: ParchisState; events: ParchisEvent[]; limit: number | null }
   /** Kant Copy: the deal when there is no move. */
   | { t: 'kant'; seat: Seat; move: KantMove | null; game: KantState }
   | { t: 'deal'; game: GameState; events: GameEvent[]; limit: number | null }
