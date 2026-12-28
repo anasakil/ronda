@@ -1,7 +1,7 @@
 {
   "name": "Ronda",
   "short_name": "Ronda",
-  "description": "Ronda, Hez 2, Kant Copy et Dama : les jeux de cartes marocains, contre l'ordinateur ou avec des amis.",
+  "description": "Ronda, Hez 2, Wa7da, Kant Copy et Dama : les jeux de cartes marocains, contre l'ordinateur ou avec des amis.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

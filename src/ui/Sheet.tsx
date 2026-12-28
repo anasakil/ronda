@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Face } from './CardView';
+import { WahdaFace } from './wahdaArt';
+import type { GameName } from './storage';
 import { MiniBoard } from './capArt';
 import { gameNames } from './games';
 import { BackIcon, CloseIcon } from './icons';
@@ -34,9 +36,10 @@ export function Sheet({ label, title, note, foot, children, onClose, onBack, t, 
   );
 }
 
-export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' | 'kant' | 'dama'; onClose: () => void }) {
+export function Rules({ t, first, onClose }: { t: Dict; first: GameName; onClose: () => void }) {
   const [game, setGame] = useState(first);
-  const { intro, sections } = game === 'dama' ? t.dama : game === 'kant' ? t.kant : game === 'hez' ? t.hez : t;
+  const { intro, sections } = game === 'ronda' ? t : t[game];
+  const Card = game === 'wahda' ? WahdaFace : Face;
   return (
     <Sheet label={t.rules} title={t.rules} t={t} onClose={onClose} className="rules">
       <div className="tabs" role="radiogroup" aria-label={t.game}>
@@ -52,8 +55,8 @@ export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' |
               {s.ex.map(([played, others, caption, points]) => (
                 <figure key={caption}>
                   <div dir="ltr">
-                    {played && <Face id={played} className="played" />}
-                    {others.split(' ').map((id) => <Face key={id} id={id} className={played ? 'hit' : ''} />)}
+                    {played && <Card id={played} className="played" />}
+                    {others.split(' ').map((id) => <Card key={id} id={id} className={played ? 'hit' : ''} />)}
                   </div>
                   {points && <b dir="ltr">{points}</b>}
                   <figcaption>{caption}</figcaption>
@@ -64,7 +67,7 @@ export function Rules({ t, first, onClose }: { t: Dict; first: 'ronda' | 'hez' |
           {s.boards && <div className="examples">{s.boards.map(([rows, caption]) => <figure key={caption} className="on-board"><MiniBoard rows={rows} /><figcaption>{caption}</figcaption></figure>)}</div>}
         </section>
       ))}
-      {game !== 'dama' && <p className="credit">{t.credit}</p>}
+      {game !== 'dama' && game !== 'wahda' && <p className="credit">{t.credit}</p>}
     </Sheet>
   );
 }

@@ -1,7 +1,9 @@
-import type { HezState } from '../game/hez';
 import { HEZ_TIME } from '../game/hez';
 import type { Place, Point } from './layout';
 
+/** What the layout has to know of a game: who holds which cards. Hez 2 and Wa7da share this table. */
+type Cards = { id: string }[];
+interface Held { config: { seats: number }; dealer: number; hands: Cards[]; deck: Cards; pile: Cards }
 export interface HezBoard {
   cw: number; ch: number; places: Record<string, Place>;
   center: Point; deck: Point; pile: Point; tw: number; th: number;
@@ -17,7 +19,7 @@ const tilt = (id: string) => (([...id].reduce((n, c) => n * 31 + c.charCodeAt(0)
 const clamp = (lo: number, v: number, hi: number) => Math.max(lo, Math.min(v, hi));
 
 /** Opponents along the top, the pack and the pile in the middle, your cards below. Pure maths. */
-export function hezLayout(s: HezState, w: number, h: number, deal: boolean, drawn: string[]): HezBoard {
+export function hezLayout(s: Held, w: number, h: number, deal: boolean, drawn: string[], time: { deal: number; draw: number } = HEZ_TIME): HezBoard {
   const n = s.config.seats, low = h < 520;
   const avatar = low ? 40 : w > h ? 60 : 50;
   const span = Math.min(w, 1100), left = (w - span) / 2;
@@ -54,14 +56,14 @@ export function hezLayout(s: HezState, w: number, h: number, deal: boolean, draw
     const bend = Math.min(5, 24 / Math.max(1, m)) * (rows > 1 ? 0.3 : 1);
     places[c.id] = {
       x: cx + mid * step, y: handY - (back ? lift : 0) + mid * mid * bend * Math.min(1, 5 / m), rot: mid * Math.min(4, 16 / m) * (rows > 1 ? 0.4 : 1), scale: 1, face: true, z: (back ? 130 : 160) + i,
-      delay: deal ? HEZ_TIME.deal * (i * n + ((0 - s.dealer - 1 + n) % n)) : Math.max(0, drawn.indexOf(c.id)) * HEZ_TIME.draw,
+      delay: deal ? time.deal * (i * n + ((0 - s.dealer - 1 + n) % n)) : Math.max(0, drawn.indexOf(c.id)) * time.draw,
     };
   });
   s.hands.forEach((cards, seat) => seat && cards.forEach((c, i) => {
     const mid = i - (cards.length - 1) / 2, step = Math.min(sw * 0.42, (fanW - sw) / Math.max(1, cards.length - 1));
     places[c.id] = {
       x: fans[seat].x + mid * step, y: fans[seat].y, rot: -mid * Math.min(5, 18 / cards.length), scale: small, face: false, z: 110 + i,
-      delay: deal ? HEZ_TIME.deal * (i * n + ((seat - s.dealer - 1 + n) % n)) : Math.max(0, drawn.indexOf(c.id)) * HEZ_TIME.draw,
+      delay: deal ? time.deal * (i * n + ((seat - s.dealer - 1 + n) % n)) : Math.max(0, drawn.indexOf(c.id)) * time.draw,
     };
   }));
 
@@ -76,7 +78,7 @@ export function hezLayout(s: HezState, w: number, h: number, deal: boolean, draw
     const k = Math.min(Math.floor(i / 4), 6);
     places[c.id] = { x: deck.x - k, y: deck.y - k, rot: 0, scale: ts, face: false, z: 10 + i, delay: 0, stack: true };
   });
-  s.pile.forEach((c, i) => { places[c.id] = { ...pile, rot: tilt(c.id), scale: ts, face: true, z: 60 + i, delay: 0 }; });
+  s.pile.forEach((c, i) => { places[c.id] = { ...pile, rot: tilt(c.id), scale: ts, face: true, z: 60 + Math.max(0, 40 + i - s.pile.length), delay: 0 }; });
 
   const lowX = left + 104;
   seats[0] = low ? { x: lowX, y: h - 96 } : { x: Math.max(Math.max(left + 16, 12) + avatar / 2, cx - 340), y: stripY - 4 };

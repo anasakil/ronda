@@ -1,4 +1,5 @@
 import type { HezConfig } from '../game/hez';
+import type { WahdaConfig } from '../game/wahda';
 import type { DamaConfig } from '../game/dama';
 import type { KantConfig } from '../game/kant';
 import type { GameState } from '../game/engine';
@@ -6,9 +7,9 @@ import type { Level } from '../game/ai';
 import type { DeckName } from './deck';
 import type { Lang } from './i18n';
 
-export type GameName = 'ronda' | 'hez' | 'kant' | 'dama';
+export type GameName = 'ronda' | 'hez' | 'kant' | 'dama' | 'wahda';
 export type TableName = 'zarbia' | 'green';
-export interface Settings { damaWins: 1 | 2 | 3; nfakh: boolean; table: TableName; game: GameName; kantTarget: 3 | 5 | 7; hezSeats: 2 | 3 | 4; hezHand: 4 | 5 | 7; hezWins: 1 | 3 | 5; joker: boolean; hezLast: boolean; lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; deck: DeckName; lastCard: boolean; firstFour: boolean; hints: boolean; oneTap: boolean }
+export interface Settings { damaWins: 1 | 2 | 3; nfakh: boolean; table: TableName; game: GameName; kantTarget: 3 | 5 | 7; hezSeats: 2 | 3 | 4; hezHand: 4 | 5 | 7; hezWins: 1 | 3 | 5; joker: boolean; hezLast: boolean; wahdaSeats: 2 | 3 | 4; wahdaHand: 5 | 7; wahdaWins: 1 | 3 | 5; stack: boolean; lang: Lang; seats: 2 | 4; level: Level; target: 21 | 41; sound: boolean; deck: DeckName; lastCard: boolean; firstFour: boolean; hints: boolean; oneTap: boolean }
 export interface Saved { game: GameState; level: Level }
 export interface Record_ { won: number; lost: number }
 
@@ -41,10 +42,11 @@ export const appRoot = () => `${location.origin}${location.pathname.replace(path
 export const pathFor = (lang: Lang) => `${appRoot().slice(location.origin.length)}${LANG_DIRS[lang] ? `${LANG_DIRS[lang]}/` : ''}${location.search}${location.hash}`;
 
 export const loadSettings = (): Settings => ({
-  table: 'zarbia', game: 'ronda', damaWins: 2, nfakh: true, kantTarget: 5, hezSeats: 2, hezHand: 5, hezWins: 3, joker: false, hezLast: false, lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, deck: 'maroc', lastCard: true, firstFour: true, hints: true, oneTap: false, ...load('settings', {}), ...(pathLang() ? { lang: pathLang()! } : {}),
+  table: 'zarbia', game: 'ronda', damaWins: 2, nfakh: true, kantTarget: 5, hezSeats: 2, hezHand: 5, hezWins: 3, joker: false, hezLast: false, wahdaSeats: 2, wahdaHand: 7, wahdaWins: 3, stack: false, lang: browserLang(), seats: 2, level: 'normal', target: 21, sound: true, deck: 'maroc', lastCard: true, firstFour: true, hints: true, oneTap: false, ...load('settings', {}), ...(pathLang() ? { lang: pathLang()! } : {}),
 });
 export const hezConfig = (s: Settings): HezConfig => ({ game: 'hez', seats: s.hezSeats, hand: s.hezHand, wins: s.hezWins, joker: s.joker, last: s.hezLast });
+export const wahdaConfig = (s: Settings): WahdaConfig => ({ game: 'wahda', seats: s.wahdaSeats, hand: s.wahdaHand, wins: s.wahdaWins, stack: s.stack });
 export const kantConfig = (s: Settings): KantConfig => ({ game: 'kant', seats: 4, target: s.kantTarget });
 export const damaConfig = (s: Settings): DamaConfig => ({ game: 'dama', seats: 2, wins: s.damaWins, nfakh: s.nfakh });
 /** Tournament matches are 1 against 1. Kant Copy needs four players, so it has none. */
-export const configOf = (s: Settings, cup = false) => (s.game === 'dama' ? damaConfig(s) : s.game === 'kant' ? kantConfig(s) : s.game === 'hez' ? { ...hezConfig(s), ...(cup ? { seats: 2 } : {}) } : { seats: cup ? 2 : s.seats, target: s.target, lastCard: s.lastCard, firstFour: s.firstFour });
+export const configOf = (s: Settings, cup = false) => (s.game === 'dama' ? damaConfig(s) : s.game === 'kant' ? kantConfig(s) : s.game === 'wahda' ? { ...wahdaConfig(s), ...(cup ? { seats: 2 } : {}) } : s.game === 'hez' ? { ...hezConfig(s), ...(cup ? { seats: 2 } : {}) } : { seats: cup ? 2 : s.seats, target: s.target, lastCard: s.lastCard, firstFour: s.firstFour });

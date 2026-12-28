@@ -13,7 +13,7 @@ const Group = ({ title, children }: { title: string; children: ReactNode }) => <
 export function SettingsPage({ t, settings, set, onBack }: { t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; onBack: () => void }) {
   const top = useRef<HTMLHeadingElement>(null);
   useEffect(() => { top.current?.focus({ preventScroll: true }); }, []);
-  const hez = settings.game === 'hez', kant = settings.game === 'kant', dama = settings.game === 'dama';
+  const hez = settings.game === 'hez' || settings.game === 'wahda', kant = settings.game === 'kant', dama = settings.game === 'dama';
   return (
     <main className="settings-page">
       <header>

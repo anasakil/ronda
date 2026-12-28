@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DECK, SUITS, type Suit } from '../game/cards';
-import { fits, mainSuit, type HezState } from '../game/hez';
+import { fits, mainSuit } from '../game/hez';
 import { Avatar } from './Avatar';
 import { Call } from './Call';
 import { Back, Face } from './CardView';
@@ -168,8 +168,10 @@ export function HezTable({ g, online, t, lang, sound, hints, oneTap, onSound, on
   );
 }
 
-function HezResults({ game, t, names, avatars, online, onNext, onAgain, onHome }: {
-  game: HezState; t: Dict; names: string[]; avatars: number[]; online?: Online; onNext: () => void; onAgain: () => void; onHome: () => void;
+/** The ranking at the end of a round. Wa7da uses it too. */
+interface Ended { phase: string; round: number; config: { wins: number; last?: boolean }; hands: object[][]; wins: number[]; winner: number | null; out?: number[]; loser?: number | null }
+export function HezResults({ game, t, names, avatars, online, onNext, onAgain, onHome }: {
+  game: Ended; t: Dict; names: string[]; avatars: number[]; online?: Online; onNext: () => void; onAgain: () => void; onHome: () => void;
 }) {
   const [show, setShow] = useState(false);
   useEffect(() => { const id = setTimeout(() => setShow(true), 1000); return () => clearTimeout(id); }, []);

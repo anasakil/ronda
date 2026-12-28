@@ -1,5 +1,6 @@
 import { isDamaConfig } from '../game/dama';
 import { isHezConfig } from '../game/hez';
+import { isWahdaConfig } from '../game/wahda';
 import { isKantConfig } from '../game/kant';
 import type { AnyConfig } from '../online/protocol';
 import { Choice, Pick, Toggle } from './controls';
@@ -33,6 +34,14 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
           {!cup && s.hezSeats > 2 && <Toggle on={s.hezLast} onChange={(hezLast) => set({ hezLast })}>{t.hez.last}</Toggle>}
         </>
       )}
+      {s.game === 'wahda' && (
+        <>
+          {!cup && <Choice label={t.players} value={s.wahdaSeats} options={n(2, 3, 4)} onChange={(wahdaSeats) => set({ wahdaSeats })} />}
+          <Choice label={t.hez.target} value={s.wahdaWins} options={n(1, 3, 5)} onChange={(wahdaWins) => set({ wahdaWins })} />
+          <Choice label={t.hez.start} value={s.wahdaHand} options={n(5, 7)} onChange={(wahdaHand) => set({ wahdaHand })} />
+          <Toggle on={s.stack} onChange={(stack) => set({ stack })}>{t.wahda.stack}</Toggle>
+        </>
+      )}
       {s.game === 'kant' && (
         <>
           <div className="row"><span>{t.players}</span><b>{t.teamsShort}</b></div>
@@ -54,6 +63,7 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
 export function RuleLine({ t, config: c }: { t: Dict; config: AnyConfig }) {
   const list = isDamaConfig(c) ? [rounds(t, c.wins), c.nfakh ? t.dama.nfakh : t.dama.mustLong]
     : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : []), ...(c.last && c.seats > 2 ? [t.hez.lastShort] : [])]
+      : isWahdaConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.stack ? [t.wahda.stackShort] : [])]
       : isKantConfig(c) ? [`${c.target} ${t.points}`]
         : [`${c.target} ${t.points}`, ...(c.lastCard ? [t.lastShort] : []), ...(c.firstFour && c.seats === 4 ? [t.fourShort] : [])];
   return <p className="rule-line">{list.join(', ')}</p>;

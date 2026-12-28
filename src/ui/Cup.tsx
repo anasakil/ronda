@@ -1,5 +1,4 @@
-import { isDamaConfig } from '../game/dama';
-import { isHezConfig } from '../game/hez';
+import { gameName, gameOf } from './games';
 import { CUP_MAX, isLive, myMatch, playoff, reachable, standings, type CupInfo, type CupMatch } from '../online/cup';
 import type { AnyConfig } from '../online/protocol';
 import { Avatar } from './Avatar';
@@ -10,7 +9,7 @@ import { RuleLine } from './GameRules';
 import { Plan } from './Plan';
 import type { CupLink } from './useCup';
 
-const what = (t: Dict, c: AnyConfig) => (isDamaConfig(c) ? t.dama.name : isHezConfig(c) ? t.hez.name : t.ronda);
+const what = (t: Dict, c: AnyConfig) => gameName(t, gameOf(c));
 const nameOf = (c: CupInfo, i: number | null) => (i === null ? '' : c.players[i].name);
 
 /** Other matches that can be watched now. */

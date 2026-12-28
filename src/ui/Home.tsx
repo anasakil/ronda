@@ -1,16 +1,18 @@
 import { Face } from './CardView';
+import { WahdaFace } from './wahdaArt';
 import { MiniBoard } from './capArt';
 import { GAMES, savedScore } from './games';
 import { GearIcon, NextIcon, RulesIcon, TicketIcon } from './icons';
 import { LANGS, type Dict } from './i18n';
 import type { GameName, Settings } from './storage';
 
-const ART: Record<Exclude<GameName, 'dama'>, string[]> = { ronda: ['cups-12', 'coins-12'], hez: ['swords-02', 'coins-02'], kant: ['clubs-07', 'cups-07', 'coins-07'] };
-const ARABIC: Record<GameName, string> = { ronda: 'روندا', hez: 'هز جوج', kant: 'كانت كوبي', dama: 'الضامة' };
-const LATIN: Record<GameName, string> = { ronda: 'Ronda', hez: 'Hez 2', kant: 'Kant Copy', dama: 'Dama' };
+const ART: Record<Exclude<GameName, 'dama' | 'wahda'>, string[]> = { ronda: ['cups-12', 'coins-12'], hez: ['swords-02', 'coins-02'], kant: ['clubs-07', 'cups-07', 'coins-07'] };
+const ARABIC: Record<GameName, string> = { ronda: 'روندا', hez: 'هز جوج', wahda: 'وحدة', kant: 'كانت كوبي', dama: 'الضامة' };
+const LATIN: Record<GameName, string> = { ronda: 'Ronda', hez: 'Hez 2', wahda: 'Wa7da', kant: 'Kant Copy', dama: 'Dama' };
+const WAHDA = ['saffron-7-1', 'any-any-1', 'blue-two-1'];
 export const HOME_CARDS = Object.values(ART).flat();
 
-/** The first screen is the choice itself: four games, each with its own colour and its own pieces. */
+/** The first screen is the choice itself: five games, each with its own colour and its own pieces. */
 export function Home({ t, settings, set, online, onPick, onJoin, onRules, onSettings }: {
   t: Dict; settings: Settings; set: (p: Partial<Settings>) => void; online: boolean | null;
   onPick: (g: GameName) => void; onJoin: () => void; onRules: () => void; onSettings: () => void;
@@ -31,7 +33,7 @@ export function Home({ t, settings, set, online, onPick, onJoin, onRules, onSett
               <span className="tile-name"><b>{LATIN[g]}</b><small lang="ar" dir="rtl">{ARABIC[g]}</small>
                 {score && <span className="tile-score"><span className="sr">{t.resume} </span><span dir="ltr">{score.join(' – ')}</span></span>}</span>
               <span className="tile-art" dir="ltr" aria-hidden="true">
-                {g === 'dama' ? <MiniBoard rows=".b.b.|b...b|...b.|a...a|.A.a." /> : ART[g].map((id, i) => <Face key={id} id={id} style={{ '--i': i, '--n': ART[g].length } as React.CSSProperties} />)}
+                {g === 'dama' ? <MiniBoard rows=".b.b.|b...b|...b.|a...a|.A.a." /> : g === 'wahda' ? WAHDA.map((id, i) => <WahdaFace key={id} id={id} style={{ '--i': i, '--n': WAHDA.length } as React.CSSProperties} />) : ART[g].map((id, i) => <Face key={id} id={id} style={{ '--i': i, '--n': ART[g].length } as React.CSSProperties} />)}
               </span>
             </button>
           );

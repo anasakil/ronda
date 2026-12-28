@@ -10,6 +10,8 @@ import type { GameState } from '../src/game/engine';
 import { chooseDama, isDama, moveDama, type DamaState } from '../src/game/dama';
 import type { AnyConfig, AnyGame } from '../src/online/protocol';
 import { botola, CUP_MAX, myMatch, places, playoff, reachable, standings, type FromCup } from '../src/online/cup';
+import { isWahda, wahdaFits, type WahdaMove, type WahdaState } from '../src/game/wahda';
+import { fillWahda, prepareWahda } from '../src/online/wahdaView';
 import { CupRoom } from './cup';
 import { LIMIT, Room } from './room';
 
@@ -42,7 +44,7 @@ describe('room', () => {
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game)) continue;
+          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game) || isWahda(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -148,6 +150,56 @@ describe('hez 2 room', () => {
   });
 });
 
+describe('wa7da room', () => {
+  const open = (seats: 2 | 3 | 4, names: string[], wins: 1 | 3 = 3) => {
+    const T = { now: 1000, inbox: {} as Record<string, ToClient[]>, room: null as unknown as Room };
+    T.room = new Room(Room.create('WAHDA', { game: 'wahda', seats, hand: 7, wins, stack: seats !== 2 }, 'hard', T.now), (t, m) => (T.inbox[t] ??= []).push(structuredClone(m)), () => true);
+    names.forEach((n, i) => T.room.hello(n, n, i, T.now));
+    T.room.message('a', { t: 'start' }, T.now);
+    return T;
+  };
+  const move = (T: ReturnType<typeof open>, who: string, m: WahdaMove) => T.room.message(who, { t: 'wahda', move: m }, T.now);
+  it('plays whole matches online without leaking a card, and every screen stays consistent', () => {
+    for (const [seats, names] of [[2, ['a', 'b']], [3, ['a', 'b']], [4, ['a', 'b', 'c', 'd']]] as [2 | 3 | 4, string[]][]) {
+      const T = open(seats, names), screens: Record<string, WahdaState | null> = {};
+      let caught = 0;
+      for (let i = 0; i < 6000 && T.room.s.game!.phase !== 'over'; i++) {
+        const g = T.room.s.game as WahdaState, who = T.room.s.chairs[g.turn].token;
+        if (g.phase === 'play' && g.silent !== null && i % 3) { const other = names.find((n) => T.room.s.chairs.findIndex((c) => c.token === n) !== g.silent)!; move(T, other, { t: 'catch' }); caught++; }
+        else if (g.phase === 'play' && who) {
+          const c = g.hands[g.turn].find((x) => wahdaFits(g, x));
+          move(T, who, c ? { t: 'play', id: c.id, colour: 'green', say: i % 2 === 0 } : { t: g.drawn ? 'pass' : 'draw' });
+        } else if (g.phase === 'roundEnd') names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
+        else { T.now = Math.max(T.now, T.room.s.due!.at); T.room.tick(T.now); }
+        for (const n of names) for (const m of T.inbox[n].splice(0)) {
+          if (!('game' in m) || !m.game || !isWahda(m.game)) continue;
+          expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
+          expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
+          if (m.game.turn !== 0) expect(m.game.drawn ?? '?').toBe('?');
+          let prev = screens[n] ?? null;
+          if (m.t === 'wahda' && m.move && prev) prev = prepareWahda(prev, m.game, m.seat, m.move);
+          if (m.t === 'wahda' && m.move?.t === 'play' && prev) { const id = m.move.id; expect([...prev.hands[m.seat], ...prev.pile].some((c) => c.id === id)).toBe(true); }
+          const full = fillWahda(m.game, prev);
+          expect(new Set([...full.deck, ...full.hands.flat(), ...full.pile].map((c) => c.id)).size).toBe(108);
+          screens[n] = full;
+        }
+      }
+      expect(T.room.s.game!.phase).toBe('over');
+      expect(caught).toBeGreaterThan(0);
+    }
+  });
+  it('refuses a move out of turn, and quietly drops a late catch', () => {
+    const T = open(2, ['a', 'b']);
+    while (T.room.s.game!.phase !== 'play') { T.now = T.room.s.due!.at; T.room.tick(T.now); }
+    const g = T.room.s.game as WahdaState, other = g.turn ? 'a' : 'b';
+    T.inbox[other] = [];
+    move(T, other, { t: 'catch' });
+    expect(T.inbox[other]).toHaveLength(0);
+    move(T, other, { t: 'draw' });
+    expect(T.room.s.game).toBe(g);
+    expect(T.inbox[other].at(-1)!.t).toBe('sync');
+  });
+});
 describe('kant copy room', () => {
   it('plays real-time matches without leaking hands or signs, and every screen stays consistent', () => {
     for (const humans of [1, 3, 4]) {
@@ -248,7 +300,7 @@ describe('dama online', () => {
 });
 
 describe('visitors', () => {
-  const games: AnyConfig[] = [{ seats: 2, target: 21, lastCard: true, firstFour: true }, { seats: 4, target: 21, lastCard: true, firstFour: true }, { game: 'hez', seats: 3, hand: 5, wins: 1, joker: false }, { game: 'kant', seats: 4, target: 3 }, { game: 'dama', seats: 2, wins: 1, nfakh: true }];
+  const games: AnyConfig[] = [{ seats: 2, target: 21, lastCard: true, firstFour: true }, { seats: 4, target: 21, lastCard: true, firstFour: true }, { game: 'hez', seats: 3, hand: 5, wins: 1, joker: false }, { game: 'wahda', seats: 3, hand: 7, wins: 1, stack: true }, { game: 'kant', seats: 4, target: 3 }, { game: 'dama', seats: 2, wins: 1, nfakh: true }];
   it('see every match without a single hidden card, and cannot touch it', () => {
     for (const config of games) {
       const T = anyTable(config);
@@ -274,6 +326,11 @@ describe('visitors', () => {
           seen++;
           const g = m.game;
           if (isDama(g)) { screen = g; continue; }
+          if (isWahda(g)) {
+            expect([...g.deck, ...g.hands.flat()].every((c) => c.id === '?')).toBe(true); expect(g.drawn ?? '?').toBe('?');
+            const f = fillWahda(g, m.t === 'round' ? null : screen as WahdaState | null);
+            expect(new Set([...f.deck, ...f.pile, ...f.hands.flat()].map((c) => c.id)).size).toBe(108); screen = f; continue;
+          }
           expect(g.deck.every((c) => c.id === '?')).toBe(true);
           if (isKant(g)) { if (!g.result) { expect(g.hands.flat().every((c) => c.id === '?')).toBe(true); expect(g.signs).toEqual([null, null]); } screen = fillKant(g, screen as KantState | null); continue; }
           expect(g.hands.flat().every((c) => c.id === '?')).toBe(true);

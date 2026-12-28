@@ -3,13 +3,10 @@ import { cleanCode, cleanName, CODE_LENGTH, FACES } from '../online/protocol';
 import { Avatar } from './Avatar';
 import { CopyIcon, EyeIcon, HomeIcon, PlusIcon, ShareIcon, SwapIcon } from './icons';
 import type { Dict } from './i18n';
-import { isKantConfig } from '../game/kant';
-import { isHezConfig } from '../game/hez';
-import { isDamaConfig } from '../game/dama';
 import { isCupCode, type CupKind } from '../online/cup';
 import { RuleLine } from './GameRules';
 import { Pick } from './controls';
-import { gameName } from './games';
+import { gameName, gameOf } from './games';
 import { EndActions } from './parts';
 import { Sheet } from './Sheet';
 import type { Settings } from './storage';
@@ -108,7 +105,7 @@ export function Ticket({ t, code, label, text: line }: { t: Dict; code: string; 
 export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const table = o.table;
   if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
-  const { config } = table, hez = isHezConfig(config), kant = isKantConfig(config), dama = isDamaConfig(config), each = hez || dama;
+  const { config } = table, game = gameOf(config), each = game === 'hez' || game === 'dama' || game === 'wahda';
   const { watching } = table;
   const host = table.chairs[0].host && !watching;
   const chairs = [...table.chairs].sort((a, b) => a.at - b.at);
@@ -126,8 +123,8 @@ export function Lobby({ t, o }: { t: Dict; o: Online }) {
   };
   return (
     <main className="lobby">
-      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{table.cup ? t.cup.name : watching ? t.watch.open : t.on.table}</h1><span className="which">{dama ? t.dama.name : kant ? t.kant.name : hez ? t.hez.name : t.ronda}</span></header>
-      {table.cup ? (table.walkover !== null && <><p className="cup-note" role="status">{t.cup.walkover(table.chairs[table.walkover].name)}</p><EndActions online={o} over t={t} onNext={o.leave} onAgain={o.leave} onHome={o.leave} /></>) : <Ticket t={t} code={table.code} label={t.on.code} text={dama ? t.dama.invite : kant ? t.kant.invite : hez ? t.hez.invite : t.on.inviteText} />}
+      <header><button className="icon" onClick={o.leave} aria-label={t.on.leave}><HomeIcon /></button><h1>{table.cup ? t.cup.name : watching ? t.watch.open : t.on.table}</h1><span className="which">{gameName(t, game)}</span></header>
+      {table.cup ? (table.walkover !== null && <><p className="cup-note" role="status">{t.cup.walkover(table.chairs[table.walkover].name)}</p><EndActions online={o} over t={t} onNext={o.leave} onAgain={o.leave} onHome={o.leave} /></>) : <Ticket t={t} code={table.code} label={t.on.code} text={game === 'ronda' ? t.on.inviteText : t[game].invite} />}
       <RuleLine t={t} config={config} />
       {!each && config.seats === 4 ? (
         <div className="teams">

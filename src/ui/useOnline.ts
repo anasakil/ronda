@@ -8,6 +8,9 @@ import { fillKant, prepareKant } from '../online/kantView';
 import { freshKant, kantAfter, kantSound, type KantMatch, type KantView } from './useKant';
 import { isDama, moveDama, type DamaMove } from '../game/dama';
 import { damaAfter, damaSound, freshDama, type DamaMatch, type DamaView } from './useDama';
+import { isWahda, moveWahda, wahdaAllowed, wahdaDealTime, type WahdaMove } from '../game/wahda';
+import { fillWahda, prepareWahda } from '../online/wahdaView';
+import { freshWahda, wahdaAfter, wahdaSound, type WahdaMatch, type WahdaView } from './useWahda';
 import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
 import type { CupKind } from '../online/cup';
@@ -43,6 +46,7 @@ export async function createTable(s: Settings, cup: CupKind | null = null): Prom
 export type Trouble = 'missing' | 'full' | 'replaced';
 export interface Online extends Match {
   hez: HezMatch;
+  wahda: WahdaMatch;
   kant: KantMatch;
   dama: DamaMatch;
   table: TableInfo | null;
@@ -68,6 +72,9 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const [hezView, setHez] = useState<HezView | null>(null);
   const nowHez = useRef<HezView | null>(null);
   const showHez = useCallback((v: HezView | null) => { nowHez.current = v; setHez(v); }, []);
+  const [wahdaView, setWahda] = useState<WahdaView | null>(null);
+  const nowWahda = useRef<WahdaView | null>(null);
+  const showWahda = useCallback((v: WahdaView | null) => { nowWahda.current = v; setWahda(v); }, []);
   const [kantView, setKant] = useState<KantView | null>(null);
   const nowKant = useRef<KantView | null>(null);
   /** Our own swap, shown before the server has confirmed it. */
@@ -110,6 +117,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           if (isDama(m.game)) { playSound('deal', 14); showDama(freshDama(m.game, level, { motion: 'deal' })); await nap(600); if (stale()) return; clock(m.limit); }
           else if (isKant(m.game)) showKant(freshKant(fillKant(m.game, null), level));
           else if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
+          else if (isWahda(m.game)) showWahda(freshWahda(fillWahda(m.game, null), level));
           else show(fresh(fill(m.game, null), level));
           await nap(250);
         } else if (m.t === 'dama') {
@@ -144,6 +152,33 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           if (swapping.current) game = moveKant(game, 0, swapping.current) ?? game;
           showKant(own ? { ...nowKant.current!, game, motion: 'none' } : m.seat === 0 && !visitor.current && kind === 'sign' ? { ...nowKant.current!, game } : kantAfter(nowKant.current!, game, m.seat, m.move, hurry ? { motion: 'still' } : {}));
           if (m.game.phase !== 'play') { swapping.current = null; if (!hurry) await nap(KANT_TIME.shown); }
+        } else if (m.t === 'wahda') {
+          clock(null);
+          const v = nowWahda.current, before = v?.game ?? null;
+          if (!m.move) {
+            // The cards we are about to get must come from the top of the pack.
+            const ready = before && prepareWahda(before, m.game, 0, { t: 'draw' });
+            if (ready && !hurry) { showWahda(freshWahda(ready, level, { motion: 'still' })); await nap(40); if (stale()) return; playSound('deal', m.game.hands.flat().length); }
+            const game = fillWahda(m.game, ready);
+            showWahda(freshWahda(game, level, { motion: hurry ? 'still' : 'deal' }));
+            if (!hurry) await nap(wahdaDealTime(game) - 300);
+            if (stale()) return;
+          } else if (v && before) {
+            const own = m.seat === 0 && m.move.t === 'play' && mine.current?.id === m.move.id;
+            if (m.seat === 0 && m.move.t !== 'say' && m.move.t !== 'catch') mine.current = null;
+            // Our own card is already on the pile: only put the server's copy underneath.
+            if (own) showWahda({ ...v, game: fillWahda(m.game, before) });
+            else {
+              const ready = prepareWahda(before, m.game, m.seat, m.move);
+              if (ready !== before && !hurry) { showWahda(freshWahda(ready, level, { motion: 'still' })); await nap(40); if (stale()) return; }
+              if (!hurry) wahdaSound(m.move, m.events, m.game);
+              const game = fillWahda(m.game, ready);
+              showWahda(hurry ? freshWahda(game, level, { motion: 'still' }) : wahdaAfter(level, ready, game, m.events));
+            }
+            if (m.game.phase === 'over') setTimeout(() => playSound(visitor.current || m.game.winner === 0 ? 'win' : 'lose'), 600);
+          }
+          // The server leaves the time to look between two moves, and somebody may have to be quick here.
+          clock(m.limit);
         } else if (m.t === 'hez') {
           clock(null);
           const before = nowHez.current?.game ?? null;
@@ -243,6 +278,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           if (isDama(m.game)) showDama(freshDama(m.game, level, { motion: 'still' }));
           else if (isKant(m.game)) { const v = nowKant.current; showKant({ ...freshKant(fillKant(m.game, v?.game ?? null), level), signs: v?.signs ?? {}, motion: v ? 'none' : 'still' }); }
           else if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
+          else if (isWahda(m.game)) showWahda(freshWahda(fillWahda(m.game, nowWahda.current?.game ?? null), level, { motion: 'still' }));
           else show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
           return clock(m.limit);
         }
@@ -265,7 +301,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       document.removeEventListener('visibilitychange', wake);
       socket.current?.close();
       socket.current = null;
-      show(null); showHez(null); showKant(null); showDama(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+      show(null); showHez(null); showKant(null); showDama(null); showWahda(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
     };
   }, [code]);
 
@@ -290,6 +326,21 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       showHez(freshHez(state as HezState, v.level, { events }));
     }
     send(m);
+  }, []);
+  const moveWahdaNow = useCallback((m: WahdaMove) => {
+    const v = nowWahda.current;
+    if (!v || visitor.current || !wahdaAllowed(v.game, 0, m) || socket.current?.readyState !== WebSocket.OPEN) return;
+    if (m.t !== 'say' && m.t !== 'catch') {
+      if (mine.current) return;
+      setTimer(null);
+      mine.current = { id: m.t === 'play' ? m.id : m.t, at: performance.now() };
+    }
+    if (m.t === 'play') {
+      const { state, events } = moveWahda(v.game, 0, m);
+      wahdaSound(m, events, state);
+      showWahda(wahdaAfter(v.level, v.game, state, events));
+    }
+    send({ t: 'wahda', move: m });
   }, []);
   const moveKantNow = useCallback((m: KantMove) => {
     const v = nowKant.current;
@@ -319,7 +370,8 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
 
   const hez: HezMatch = { view: hezView, move: moveHezNow, goNextRound, leave };
+  const wahda: WahdaMatch = { view: wahdaView, move: moveWahdaNow, goNextRound, leave };
   const kant: KantMatch = { view: kantView, move: moveKantNow, goNextRound, leave };
   const dama: DamaMatch = { view: damaView, move: moveDamaNow, goNextRound, leave };
-  return { dama, hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+  return { dama, wahda, hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
 }
