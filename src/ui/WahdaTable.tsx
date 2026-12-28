@@ -159,7 +159,7 @@ export function WahdaTable({ g, online, t, lang, sound, hints, oneTap, onSound, 
                 <Call key={view.key} good={hit ? hit.seat !== 0 : true} big={!!plus && plus.owed > 2} faces={hit ? [avatars[hit.seat]] : []} name={hit ? names[hit.seat] : undefined}
                   icon={hit ? undefined : around ? <svg className="suit" viewBox="-80 -80 160 160" stroke="currentColor"><Turn /></svg> : <ColourMark colour={colour!.colour} />}
                   worth={plus ? `+${plus.owed}` : caught ? '+2' : undefined}>
-                  {plus ? w7.take : skip ? t.hez.skip : caught ? w7.caught : around ? w7.turned : w7.colours[colour!.colour]}
+                  {plus ? w7.take : skip ? w7.skipped : caught ? w7.caught : around ? w7.turned : w7.colours[colour!.colour]}
                 </Call>
               )}
             </div>

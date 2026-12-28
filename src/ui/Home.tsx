@@ -29,8 +29,8 @@ export function Home({ t, settings, set, online, onPick, onJoin, onRules, onSett
         {GAMES.map((g) => {
           const score = savedScore(g);
           return (
-            <button key={g} className={`tile ${g}`} onClick={() => onPick(g)}>
-              <span className="tile-name"><b>{LATIN[g]}</b><small lang="ar" dir="rtl">{ARABIC[g]}</small>
+            <button key={g} className={`tile ${g} ${g === 'wahda' && settings.lang === 'fr' ? 'long' : ''}`} onClick={() => onPick(g)}>
+              <span className="tile-name"><b>{g === 'wahda' && settings.lang !== 'ar' ? t.wahda.name : LATIN[g]}</b><small lang="ar" dir="rtl">{ARABIC[g]}</small>
                 {score && <span className="tile-score"><span className="sr">{t.resume} </span><span dir="ltr">{score.join(' – ')}</span></span>}</span>
               <span className="tile-art" dir="ltr" aria-hidden="true">
                 {g === 'dama' ? <MiniBoard rows=".b.b.|b...b|...b.|a...a|.A.a." /> : g === 'wahda' ? WAHDA.map((id, i) => <WahdaFace key={id} id={id} style={{ '--i': i, '--n': WAHDA.length } as React.CSSProperties} />) : ART[g].map((id, i) => <Face key={id} id={id} style={{ '--i': i, '--n': ART[g].length } as React.CSSProperties} />)}

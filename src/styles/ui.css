@@ -158,3 +158,6 @@ figcaption { grid-column: 1 / -1; font-size: 14px; line-height: 1.4; } .examples
 @media (prefers-reduced-motion: reduce) { .sheet, .sheet::backdrop, .taken .portrait, .node .portrait, .crown > svg, .live-dot::before { animation: none; } }
 @media (max-width: 350px) { .home h1 { font-size: 18px !important; } .row > span { font-size: 15px; } .options span { min-width: 38px; padding: 0 9px; font-size: 15px; } }
 :root[data-table=green] .tile.kant { --tile: #238c66; }
+
+/* A two-word name stays on one line wherever the tile is wide enough. */
+.tile.long .tile-name b { font-size: clamp(16px, 11.4cqw, 34px); line-height: 1.15; } @media (min-width: 700px), (orientation: landscape) { .tile.long .tile-name { inset-inline-end: 8px; } }

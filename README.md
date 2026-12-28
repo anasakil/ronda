@@ -137,4 +137,4 @@ Compared across rasderb.com, aujourdhui.ma, nfdnews.com and two Moroccan dama ap
 - Reem Kufi is kept for game names, scores and codes. Everything else is Readex Pro.
 - Repeating animations change opacity or transform only. No `filter` and no animated `box-shadow` on the table: they are drawn again at every frame.
 - What happens on the table (Ronda, Darba, Hez 2, Kant, Nfakh…) is announced by one component, `Call`: a band across the middle with who, what and the points on a zellige star.
-- Wa7da (`src/game/wahda.ts`, `src/ui/WahdaTable.tsx`): a colour-matching game with 108 cards. The deck is an original drawing made in code (`src/ui/wahdaArt.tsx`), with a different zellige tile for every colour, so it needs no image files. Do not replace it with the artwork or the name of a commercial game.
+- Wa7da, called Dernière Carte in French and Last Card in English (`src/game/wahda.ts`, `src/ui/WahdaTable.tsx`): a colour-matching game with 108 cards. The deck is an original drawing made in code (`src/ui/wahdaArt.tsx`), with a different zellige tile for every colour, so it needs no image files. Do not replace it with the artwork or the name of a commercial game.
