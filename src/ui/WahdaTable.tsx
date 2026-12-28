@@ -169,7 +169,7 @@ export function WahdaTable({ g, online, t, lang, sound, hints, oneTap, onSound, 
                 <button className="talk-away" tabIndex={-1} aria-hidden="true" onPointerDown={() => setChoosing(null)} />
                 <div className="suits" role="group" aria-label={w7.choose} style={at(board.center)} onKeyDown={(e) => { if (e.key === 'Escape') setChoosing(null); }}>
                   {COLOURS.map((x) => (
-                    <button key={x} autoFocus={x === mainColour(hand.filter((c) => c.id !== choosing))} onClick={() => go(choosing, x)}><ColourMark colour={x} /><span dir="auto">{w7.colours[x]}</span></button>
+                    <button key={x} autoFocus={x === mainColour(hand.filter((c) => c.id !== choosing))} className={x} onClick={() => go(choosing, x)}><ColourMark colour={x} /><span dir="auto">{w7.colours[x]}</span></button>
                   ))}
                 </div>
               </>
