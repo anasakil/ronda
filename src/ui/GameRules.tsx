@@ -46,6 +46,7 @@ export function GameRules({ t, settings: s, set, cup = false }: { t: Dict; setti
       {s.game === 'parchis' && (
         <>
           {!cup && <Choice label={t.players} value={s.parchisSeats} options={n(2, 3, 4)} onChange={(parchisSeats) => set({ parchisSeats })} />}
+          <Choice label={t.parchis.diceLabel} value={s.parchisDice} options={[[1, t.parchis.oneDie], [2, t.parchis.twoDice]]} onChange={(parchisDice) => set({ parchisDice })} />
           <Choice label={t.parchis.target} value={s.parchisWins} options={n(1, 2, 3)} onChange={(parchisWins) => set({ parchisWins })} />
         </>
       )}
@@ -71,7 +72,7 @@ export function RuleLine({ t, config: c }: { t: Dict; config: AnyConfig }) {
   const list = isDamaConfig(c) ? [rounds(t, c.wins), c.nfakh ? t.dama.nfakh : t.dama.mustLong]
     : isHezConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.joker ? [t.hez.jokerShort] : []), ...(c.last && c.seats > 2 ? [t.hez.lastShort] : [])]
       : isWahdaConfig(c) ? [rounds(t, c.wins), `${c.hand} ${t.cards}`, ...(c.stack ? [t.wahda.stackShort] : [])]
-      : isParchisConfig(c) ? [c.wins === 1 ? t.parchis.oneGame : t.parchis.games(c.wins)]
+      : isParchisConfig(c) ? [c.wins === 1 ? t.parchis.oneGame : t.parchis.games(c.wins), c.dice === 2 ? t.parchis.twoDice : t.parchis.oneDie]
       : isKantConfig(c) ? [`${c.target} ${t.points}`]
         : [`${c.target} ${t.points}`, ...(c.lastCard ? [t.lastShort] : []), ...(c.firstFour && c.seats === 4 ? [t.fourShort] : [])];
   return <p className="rule-line">{list.join(', ')}</p>;

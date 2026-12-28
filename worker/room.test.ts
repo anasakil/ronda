@@ -451,10 +451,10 @@ describe('tournament', () => {
 });
 
 describe('parchis room', () => {
-  const open = (seats: 2 | 3 | 4, names: string[], wins: 1 | 2 = 1) => {
+  const open = (seats: 2 | 3 | 4, names: string[], wins: 1 | 2 = 1, dice: 1 | 2 = 1) => {
     let seed = seats * 7;
     const T = { now: 1000, inbox: {} as Record<string, ToClient[]>, room: null as unknown as Room };
-    T.room = new Room(Room.create('PARCH', { game: 'parchis', seats, wins }, 'hard', T.now), (t, m) => (T.inbox[t] ??= []).push(structuredClone(m)), () => true,
+    T.room = new Room(Room.create('PARCH', { game: 'parchis', seats, wins, dice }, 'hard', T.now), (t, m) => (T.inbox[t] ??= []).push(structuredClone(m)), () => true,
       () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; });
     names.forEach((n, i) => T.room.hello(n, n, i, T.now));
     T.room.message('a', { t: 'start' }, T.now);
@@ -462,12 +462,12 @@ describe('parchis room', () => {
   };
   const move = (T: ReturnType<typeof open>, who: string, m: ParchisMove) => T.room.message(who, { t: 'parchis', move: m }, T.now);
   it('plays whole matches online, and every chair sees itself first on the same board', () => {
-    for (const [seats, names, wins] of [[2, ['a', 'b'], 2], [3, ['a', 'b'], 1], [4, ['a', 'b', 'c', 'd'], 1]] as [2 | 3 | 4, string[], 1 | 2][]) {
-      const T = open(seats, names, wins);
+    for (const [seats, names, wins, dice] of [[2, ['a', 'b'], 2, 1], [3, ['a', 'b'], 1, 2], [4, ['a', 'b', 'c', 'd'], 1, 2]] as [2 | 3 | 4, string[], 1 | 2, 1 | 2][]) {
+      const T = open(seats, names, wins, dice);
       const game = () => T.room.s.game as ParchisState;
       for (let i = 0; i < 20000 && game().phase !== 'over'; i++) {
         const g = game(), who = g.phase === 'play' ? T.room.s.chairs[g.turn].token : null;
-        if (who) { const o = parchisOptions(g); move(T, who, o.length ? { t: 'move', piece: o[o.length - 1].piece } : { t: 'roll' }); }
+        if (who) { const o = parchisOptions(g).at(-1); move(T, who, !o ? { t: 'roll' } : o.die === null ? { t: 'move', piece: o.piece } : { t: 'move', piece: o.piece, die: o.die }); }
         else if (g.phase === 'roundEnd') names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else { T.now = Math.max(T.now, T.room.s.due!.at); T.room.tick(T.now); }
         for (const n of names) {

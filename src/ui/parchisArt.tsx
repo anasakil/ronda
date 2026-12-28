@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ARM, GOAL, HOME, isSafe, LANE, square, TRACK } from '../game/parchis';
+import { ARM, GOAL, HOME, isSafe, LANE, square, squareNumber, TRACK } from '../game/parchis';
 
 /**
  * The parchís board on a grid of 19 by 19: four arms 3 squares wide and 8 long, a home in each corner, the goal in the middle.
@@ -58,7 +58,10 @@ export function ParchisBoard({ me, colours, active }: { me: number; colours: num
   for (let sq = 0; sq < TRACK; sq++) {
     const c = trackAt(sq, me), owner = Math.floor(sq / ARM), exit = sq % ARM === 13;
     const fill = exit ? LIGHT[owner] : isSafe(sq) ? '#e9ddc4' : '#fffaf0';
-    cells.push(cellRect(c, fill, `t${sq}`, isSafe(sq) && <circle cx={c.x} cy={c.y} r={0.2} fill="none" stroke={exit ? PCOLOURS[owner] : '#9b7b55'} strokeWidth={0.07} />));
+    cells.push(cellRect(c, fill, `t${sq}`, <>
+      {isSafe(sq) && <circle cx={c.x} cy={c.y} r={0.37} fill="none" stroke={exit ? PCOLOURS[owner] : '#9b7b55'} strokeWidth={0.06} />}
+      <text x={c.x} y={c.y} className="pnum" fill={exit ? PCOLOURS[owner] : '#8b6b4a'}>{squareNumber(sq)}</text>
+    </>));
   }
   for (let colour = 0; colour < 4; colour++) for (let p = LANE; p < GOAL; p++) cells.push(cellRect(turn(mid(laneCell(p)), shown(colour, me)), PCOLOURS[colour], `l${colour}${p}`));
   const tri = (d: number) => {

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GOAL, HOME, LANE, parchisOptions, PARCHIS_TIME, square, type ParchisState } from '../game/parchis';
+import { GOAL, HOME, LANE, parchisOptions, PARCHIS_TIME, square, squareNumber, type ParchisState } from '../game/parchis';
 import { Avatar } from './Avatar';
 import { Call } from './Call';
 import type { Dict, Lang } from './i18n';
@@ -38,8 +38,12 @@ export function ParchisTable({ g, online, t, lang, sound, onSound, onHome, onRul
   const avatars = avatarsOf(online), names = namesOf(online, config.seats, t, lang);
   const playing = game.phase === 'play', here = !watching && (!online || online.linked);
   const myTurn = playing && turn === 0 && here;
-  const options = useMemo(() => (myTurn ? parchisOptions(game, 0) : []), [game, myTurn]);
-  const canRoll = myTurn && game.die === null && !game.bonus;
+  const all = useMemo(() => (myTurn ? parchisOptions(game, 0) : []), [game, myTurn]);
+  const canRoll = myTurn && !game.dice.length && !game.bonus;
+  // With two dice, one of them is chosen first, then the piece. The one that can be played comes first.
+  const [chosen, setChosen] = useState(0);
+  useEffect(() => { setChosen(Math.max(0, game.dice.findIndex((_, i) => all.some((o) => o.die === i)))); }, [game]);
+  const options = game.bonus ? all : all.filter((o) => o.die === chosen || o.die === -1 || game.dice.length < 2);
   const me = colours[0];
 
   // The board takes all the room it can; the die and what to do go under it, or beside it on a wide screen.
@@ -95,16 +99,19 @@ export function ParchisTable({ g, online, t, lang, sound, onSound, onHome, onRul
 
   // One move only: it plays by itself, once it has been seen.
   useEffect(() => {
-    if (!myTurn || options.length !== 1 || modalOpen) return;
-    const id = setTimeout(() => g.move({ t: 'move', piece: options[0].piece }), view.hold + 750);
+    if (!myTurn || all.length !== 1 || modalOpen) return;
+    const o = all[0];
+    const id = setTimeout(() => g.move(o.die === null ? { t: 'move', piece: o.piece } : { t: 'move', piece: o.piece, die: o.die }), view.hold + 750);
     return () => clearTimeout(id);
-  }, [options, myTurn, modalOpen]);
+  }, [all, myTurn, modalOpen]);
 
   const find = <T extends (typeof events)[number]['type']>(type: T) => events.find((e): e is Extract<(typeof events)[number], { type: T }> => e.type === type);
   const rolled = find('rolled'), taken = find('taken'), goal = find('goal'), burnt = find('burnt'), lost = find('lost'), stuck = find('stuck');
-  const face = rolled?.face ?? game.face;
+  const faces = rolled?.faces ?? game.faces;
+  const choosing = myTurn && !game.bonus && game.dice.length > 0;
+  const again = !!game.faces && (game.faces.length === 1 ? game.faces[0] === 6 : game.faces[0] === game.faces[1]);
   const status = !playing ? ''
-    : myTurn ? (game.bonus ? p7.bonus(game.bonus) : options.length ? p7.pick(game.die!) : canRoll ? (game.face === 6 ? p7.again : p7.roll) : '')
+    : myTurn ? (game.bonus ? p7.bonus(game.bonus) : choosing ? (game.dice.length > 1 && all.some((o) => o.die !== chosen && o.die !== -1) ? p7.pickTwo : p7.pick(game.dice[chosen] ?? game.dice[0])) : canRoll ? (again ? (faces?.length === 2 ? p7.double : p7.again) : p7.roll) : '')
       : t.turnOf(names[turn]);
   const banner = taken ? { good: taken.seat !== 0 || watching, text: taken.seat === 0 && !watching ? p7.lostPiece : p7.took, worth: '+20', who: taken.by }
     : burnt ? { good: burnt.seat !== 0, text: p7.burnt, worth: undefined, who: burnt.seat }
@@ -114,7 +121,7 @@ export function ParchisTable({ g, online, t, lang, sound, onSound, onHome, onRul
   const inGoal = (seat: number) => game.pieces[seat].filter((p) => p === GOAL).length;
   const label = (seat: number, piece: number) => {
     const p = game.pieces[seat][piece];
-    return `${p7.colours[PCOLOUR_KEYS[colours[seat]]]} ${piece + 1}: ${p === HOME ? p7.home : p === GOAL ? p7.inGoal : p >= LANE ? p7.inLane : p7.square(square(colours[seat], p) + 1)}`;
+    return `${p7.colours[PCOLOUR_KEYS[colours[seat]]]} ${piece + 1}: ${p === HOME ? p7.home : p === GOAL ? p7.inGoal : p >= LANE ? p7.inLane : p7.square(squareNumber(square(colours[seat], p)))}`;
   };
 
   return (
@@ -142,7 +149,7 @@ export function ParchisTable({ g, online, t, lang, sound, onSound, onHome, onRul
                     className={`piece ${PCOLOUR_KEYS[colours[seat]]} ${can ? 'can' : ''} ${p === GOAL ? 'done' : ''}`}
                     style={{ left: spot.x, top: spot.y, '--c': PCOLOURS[colours[seat]] } as React.CSSProperties}
                     disabled={!can} aria-label={label(seat, piece)} tabIndex={can ? 0 : -1}
-                    onClick={() => option && g.move({ t: 'move', piece: option.piece })} />
+                    onClick={() => option && g.move(option.die === null ? { t: 'move', piece: option.piece } : { t: 'move', piece: option.piece, die: option.die })} />
                 );
               }))}
               {colours.map((c, seat) => (
@@ -160,10 +167,21 @@ export function ParchisTable({ g, online, t, lang, sound, onSound, onHome, onRul
             </div>
 
             <div className={`pcontrols ${lay.wide ? 'wide' : ''}`} style={at(lay.panel)}>
-              <button key={rolled ? view.key : 'die'} className={`die ${canRoll ? 'now' : ''} ${rolled && !calm() ? 'rolling' : ''}`} disabled={!canRoll} onClick={() => g.move({ t: 'roll' })}
-                aria-label={canRoll ? p7.roll : face ? p7.rolled(face) : p7.die} style={{ '--c': PCOLOURS[colours[turn]] } as React.CSSProperties}>
-                <DieFace n={face ?? 5} className={face ? '' : 'blank'} />
-              </button>
+              {choosing ? (
+                <div className="dice" role="radiogroup" aria-label={p7.die}>
+                  {game.dice.map((n, i) => (
+                    <button key={`${view.key}${i}`} className={`die pick ${i === chosen ? 'chosen' : ''} ${rolled && !calm() ? 'rolling' : ''}`} role="radio" aria-checked={i === chosen} aria-label={p7.rolled(n)}
+                      disabled={game.dice.length < 2} onClick={() => setChosen(i)} style={{ '--c': PCOLOURS[colours[turn]] } as React.CSSProperties}>
+                      <DieFace n={n === 7 ? 6 : n} />{n === 7 && <b className="seven">7</b>}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button key={rolled ? view.key : 'die'} className={`dice roll ${canRoll ? 'now' : ''} ${rolled && !calm() ? 'rolling' : ''}`} disabled={!canRoll} onClick={() => g.move({ t: 'roll' })}
+                  aria-label={canRoll ? p7.roll : faces ? p7.rolled(faces.join(' + ')) : p7.die} style={{ '--c': PCOLOURS[colours[turn]] } as React.CSSProperties}>
+                  {Array.from({ length: config.dice ?? 1 }, (_, i) => <span key={i} className="die"><DieFace n={faces?.[i] ?? 5} className={faces ? '' : 'blank'} /></span>)}
+                </button>
+              )}
               <span className={`status ${myTurn ? 'on' : ''}`} dir="auto" role="status">{status}</span>
             </div>
             {online && !watching && <Talk online={online} t={t} x={lay.x + px(seatAt(me, me)).x - lay.unit * 2.2} y={lay.y + px(seatAt(me, me)).y} skip={['darba', 'hez']} />}

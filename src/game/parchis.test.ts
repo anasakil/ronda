@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parchisFrom } from '../online/parchisView';
 import type { Level } from './ai';
 import {
-  chooseParchis, cleanParchisConfig, GOAL, HOME, isSafe, LANE, moveParchis, newParchis, nextParchisRound, parchisAllowed, parchisOptions, square,
+  chooseParchis, cleanParchisConfig, GOAL, HOME, isSafe, LANE, moveParchis, newParchis, nextParchisRound, parchisAllowed, parchisOptions, square, squareNumber,
   type ParchisConfig, type ParchisState,
 } from './parchis';
 
@@ -26,8 +26,8 @@ describe('parchis', () => {
     expect(square(0, 63)).toBe((square(0, 0) + 63) % 68);
   });
   it('cleans what a stranger sends', () => {
-    expect(cleanParchisConfig({ seats: 9, wins: 7 })).toEqual({ game: 'parchis', seats: 2, wins: 1 });
-    expect(cleanParchisConfig({ seats: 4, wins: 3 })).toEqual({ game: 'parchis', seats: 4, wins: 3 });
+    expect(cleanParchisConfig({ seats: 9, wins: 7, dice: 5 })).toEqual({ game: 'parchis', seats: 2, wins: 1, dice: 1 });
+    expect(cleanParchisConfig({ seats: 4, wins: 3, dice: 2 })).toEqual({ game: 'parchis', seats: 4, wins: 3, dice: 2 });
   });
   it('a 5 brings a piece out, and must when it can', () => {
     let s = table([[HOME, HOME, HOME, 20], [HOME, HOME, HOME, HOME]]);
@@ -40,12 +40,12 @@ describe('parchis', () => {
   it('no move hands the die on; a 6 throws again, and counts 7 once every piece is out', () => {
     const stuck = roll(table([[HOME, HOME, HOME, HOME], [HOME, HOME, HOME, HOME]]), 3);
     expect(stuck.events.map((e) => e.type)).toEqual(['rolled', 'stuck']);
-    expect([stuck.state.turn, stuck.state.die]).toEqual([1, null]);
+    expect([stuck.state.turn, stuck.state.dice]).toEqual([1, []]);
     let s = roll(table([[10, 20, 30, 40], [HOME, HOME, HOME, HOME]]), 6).state;
-    expect(s.die).toBe(7);
+    expect(s.dice).toEqual([7]);
     s = moveParchis(s, 0, { t: 'move', piece: 0 }).state;
-    expect([s.pieces[0][0], s.turn, s.die]).toEqual([17, 0, null]);
-    expect(roll(table([[HOME, 20, 30, 40], [HOME, HOME, HOME, HOME]]), 6).state.die).toBe(6);
+    expect([s.pieces[0][0], s.turn, s.dice]).toEqual([17, 0, []]);
+    expect(roll(table([[HOME, 20, 30, 40], [HOME, HOME, HOME, HOME]]), 6).state.dice).toEqual([6]);
   });
   it('three 6s send the last piece home, unless it is in its lane', () => {
     let s = table([[10, 20, 30, 40], [HOME, HOME, HOME, HOME]]);
@@ -127,11 +127,53 @@ describe('parchis', () => {
     expect(v.colours).toEqual([2, 0, 1]);
     expect([v.turn, v.wins]).toEqual([0, [0, 0, 1]]);
   });
+  it('numbers the squares as a real board: yellow comes out on 5 and enters its lane after 68', () => {
+    expect([squareNumber(square(0, 0)), squareNumber(square(0, 63)), squareNumber(square(1, 0)), squareNumber(square(2, 0)), squareNumber(square(3, 0))]).toEqual([5, 68, 22, 39, 56]);
+    expect(new Set(Array.from({ length: 68 }, (_, i) => squareNumber(i))).size).toBe(68);
+  });
+  describe('with two dice', () => {
+    const two = (pieces: number[][], p: Partial<ParchisState> = {}) => table(pieces, p, { dice: 2 });
+    it('plays each die on its own, with any piece, in any order', () => {
+      let s = roll(two([[10, 30, HOME, HOME], [HOME, HOME, HOME, HOME]]), 2, 4).state;
+      expect(s.dice).toEqual([2, 4]);
+      expect(parchisOptions(s).map((o) => [o.piece, o.die, o.to])).toEqual([[0, 0, 12], [1, 0, 32], [0, 1, 14], [1, 1, 34]]);
+      s = moveParchis(s, 0, { t: 'move', piece: 1, die: 1 }).state;
+      expect([s.pieces[0], s.dice, s.turn]).toEqual([[10, 34, HOME, HOME], [2], 0]);
+      s = moveParchis(s, 0, { t: 'move', piece: 1, die: 0 }).state;
+      expect([s.pieces[0], s.dice, s.turn]).toEqual([[10, 36, HOME, HOME], [], 1]);
+    });
+    it('a 5, or both dice adding up to 5, must bring a piece out', () => {
+      const five = roll(two([[HOME, HOME, 20, HOME], [HOME, HOME, HOME, HOME]]), 3, 5).state;
+      expect(parchisOptions(five).map((o) => [o.die, o.to])).toEqual([[1, 0]]);
+      const sum = roll(two([[HOME, HOME, 20, HOME], [HOME, HOME, HOME, HOME]]), 1, 4).state;
+      expect(parchisOptions(sum).map((o) => [o.die, o.to])).toEqual([[-1, 0]]);
+      const out = moveParchis(sum, 0, { t: 'move', piece: 0, die: -1 }).state;
+      expect([out.pieces[0][0], out.dice, out.turn]).toEqual([0, [], 1]);
+    });
+    it('a double plays again, must open a wall, and three in a row send the last piece home', () => {
+      let s = roll(two([[10, 10, 40, HOME], [HOME, HOME, HOME, HOME]]), 3, 3).state;
+      expect(new Set(parchisOptions(s).map((o) => o.piece))).toEqual(new Set([0, 1]));
+      s = moveParchis(s, 0, { t: 'move', piece: 0, die: 0 }).state;
+      s = moveParchis(s, 0, { t: 'move', piece: 2, die: 0 }).state;
+      expect([s.turn, s.dice, s.again]).toEqual([0, [], 1]);
+      s = moveParchis(roll(s, 2, 2).state, 0, { t: 'move', piece: 2, die: 0 }).state;
+      s = moveParchis(s, 0, { t: 'move', piece: 2, die: 0 }).state;
+      const third = roll(s, 4, 4);
+      expect(third.events.at(-1)).toEqual({ type: 'burnt', seat: 0, piece: 2 });
+      expect([third.state.pieces[0][2], third.state.turn]).toEqual([HOME, 1]);
+    });
+    it('a number nobody can use is lost, and the turn goes on', () => {
+      const s = roll(two([[GOAL, GOAL, GOAL, 69], [HOME, HOME, HOME, HOME]]), 6, 1).state;
+      expect(parchisOptions(s).map((o) => [o.die, o.to])).toEqual([[1, 70]]);
+      const after = moveParchis(s, 0, { t: 'move', piece: 3, die: 1 }).state;
+      expect([after.dice, after.turn]).toEqual([[], 1]);
+    });
+  });
   it('a thousand simulated games always end, by the rules, at every level', () => {
     const levels: Level[] = ['easy', 'normal', 'hard'];
     for (let m = 0; m < 150; m++) {
       const r = seeded(m + 1), seats = ([2, 3, 4] as const)[m % 3];
-      let s = newParchis({ game: 'parchis', seats, wins: 1 }, r), n = 0;
+      let s = newParchis({ game: 'parchis', seats, wins: 1, dice: m % 2 ? 2 : 1 }, r), n = 0;
       while (s.phase === 'play') {
         const move = chooseParchis(s, levels[(s.turn + m) % 3], r);
         expect(parchisAllowed(s, s.turn, move)).toBe(true);

@@ -107,10 +107,15 @@
 .in-goal { position: absolute; right: -10px; bottom: -6px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 700; line-height: 20px; color: var(--ink); background: var(--ivory); }
 .pcontrols { position: absolute; z-index: 150; translate: -50% -50%; display: flex; align-items: center; gap: 14px; } .pcontrols.wide { flex-direction: column; }
 .pcontrols .status { position: static; translate: none; max-width: 230px; white-space: normal; text-align: center; }
-.die { width: 72px; height: 72px; padding: 0; border-radius: 18px; background: none; box-shadow: 0 0 0 4px var(--c), 0 8px 18px rgb(0 0 0 / .4); transition: box-shadow .2s, scale .15s; } .die:disabled { cursor: default; }
+.dice { display: flex; gap: 12px; padding: 0; background: none; border-radius: 18px; } .dice.roll:disabled { cursor: default; }
+.die { position: relative; display: block; width: 72px; height: 72px; padding: 0; border-radius: 18px; background: none; box-shadow: 0 0 0 4px var(--c), 0 8px 18px rgb(0 0 0 / .4); transition: box-shadow .2s, scale .15s, translate .15s; } .die:disabled { cursor: default; }
 .die .die-face { display: block; width: 100%; height: 100%; } .die .blank circle { opacity: .2; }
-.die.now { box-shadow: 0 0 0 5px var(--saffron), 0 8px 18px rgb(0 0 0 / .4); animation: pbob 1.1s ease-in-out infinite; } .die.now:active { scale: .93; }
+.dice.now { animation: pbob 1.1s ease-in-out infinite; } .dice.now .die { box-shadow: 0 0 0 5px var(--saffron), 0 8px 18px rgb(0 0 0 / .4); } .dice.now:active { scale: .93; }
 @keyframes pbob { 50% { translate: 0 -5px; } }
-.die.rolling .die-face { animation: ptumble .62s cubic-bezier(.2, .7, .3, 1); } @keyframes ptumble { 0% { rotate: -200deg; scale: .55; } 60% { rotate: 25deg; scale: 1.08; } 100% { rotate: 0; scale: 1; } }
-@media (max-height: 520px) { .die { width: 56px; height: 56px; border-radius: 14px; } }
-@media (prefers-reduced-motion: reduce) { .piece.can, .die.now, .pbase-ring { animation: none; } }
+.die.pick:not(:disabled) { cursor: pointer; } .die.pick:not(.chosen) { opacity: .62; scale: .9; } .die.pick.chosen { translate: 0 -4px; box-shadow: 0 0 0 5px var(--saffron), 0 10px 20px rgb(0 0 0 / .45); }
+.die .seven { position: absolute; right: -8px; top: -8px; min-width: 24px; height: 24px; border-radius: 12px; font-size: 14px; line-height: 24px; color: var(--ink); background: var(--saffron); }
+.rolling .die-face, .die.rolling .die-face { animation: ptumble .62s cubic-bezier(.2, .7, .3, 1); } .rolling .die:nth-child(2) .die-face { animation-delay: .1s; animation-fill-mode: backwards; }
+@keyframes ptumble { 0% { rotate: -200deg; scale: .55; } 60% { rotate: 25deg; scale: 1.08; } 100% { rotate: 0; scale: 1; } }
+.pnum { font: 600 .33px/1 var(--body, system-ui); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+@media (max-height: 520px) { .die { width: 54px; height: 54px; border-radius: 14px; } }
+@media (prefers-reduced-motion: reduce) { .piece.can, .dice.now, .pbase-ring { animation: none; } }
