@@ -104,9 +104,7 @@ function head(p) {
     '@graph': [
       { '@type': 'WebSite', '@id': `${SITE}/#site`, name: 'Ronda', url: `${SITE}/`, inLanguage: langs.map((x) => x.hreflang) },
       {
-        '@type': ['VideoGame', 'WebApplication'], '@id': `${url}#game`, name: 'Ronda', alternateName: ['روندا', 'Hez 2', 'هز جوج', 'Quinze', 'خمسطاش', 'Dernière Carte', 'Last Card', 'Wa7da', 'وحدة', 'Kant Copy', 'كانت كوبي', 'Dama', 'الضامة', 'Parchís', 'البارتشي'],
-        url, description: p.description, inLanguage: p.hreflang, image, applicationCategory: 'GameApplication', operatingSystem: 'Any', browserRequirements: 'Requires JavaScript',
-        gamePlatform: 'Web browser', genre: ['Card game', 'Board game'], playMode: ['SinglePlayer', 'MultiPlayer'], numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 4 },
+        
         offers: { '@type': 'Offer', price: 0, priceCurrency: 'MAD', availability: 'https://schema.org/InStock' },
         author: { '@type': 'Person', name: 'Anas Akil' }, isPartOf: { '@id': `${SITE}/#site` },
       },
