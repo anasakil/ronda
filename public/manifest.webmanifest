@@ -22,9 +22,5 @@
   ],
   "id": "./",
   "lang": "fr",
-  "dir": "auto",
-  "categories": [
-    "games",
-    "entertainment"
-  ]
+  "dir": "auto"
 }
