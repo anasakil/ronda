@@ -105,7 +105,7 @@ export function Ticket({ t, code, label, text: line }: { t: Dict; code: string; 
 export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const table = o.table;
   if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
-  const { config } = table, game = gameOf(config), each = game === 'hez' || game === 'dama' || game === 'wahda' || game === 'parchis';
+  const { config } = table, game = gameOf(config), each = game === 'hez' || game === 'dama' || game === 'wahda' || game === 'parchis' || game === 'quinze';
   const { watching } = table;
   const host = table.chairs[0].host && !watching;
   const chairs = [...table.chairs].sort((a, b) => a.at - b.at);

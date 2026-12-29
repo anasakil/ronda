@@ -41,6 +41,17 @@ const fr = {
       { title: 'Jusqu’au dernier', text: 'Une option pour 3 ou 4 joueurs : quand quelqu’un vide sa main, les autres continuent sans lui. La manche s’arrête quand un seul joueur a encore des cartes : il perd. Le premier sorti gagne toujours la manche.', ex: [] },
     ] as Section[],
   },
+  quinze: {
+    name: 'Quinze', invite: 'Viens jouer au Quinze avec moi :', first: (n: number) => `En ${n} points`, more: 'Encore une carte ?', draw: 'Une carte', stay: 'Je reste', stays: 'Je reste', out: 'Dépassé !', nobody: 'Personne ne gagne', equal: 'Égalité', with: (n: number) => `Gagné avec ${n}`, last: (n: number) => `Dernière manche : ${n}`,
+    intro: 'De 2 à 4 joueurs. Faites 15 avec 3 cartes au maximum, ou approchez-vous le plus possible sans dépasser.',
+    sections: [
+      { title: 'Le but', text: 'Additionnez vos cartes. Chaque carte vaut le nombre écrit dessus : de 1 à 7, puis 10, 11 et 12.', ex: [['', 'cups-03 clubs-05 coins-07', '3 + 5 + 7', '15'], ['', 'swords-12 coins-03', '12 + 3', '15']] },
+      { title: 'Jouer', text: 'Chacun reçoit une carte que les autres ne voient pas. À votre tour, demandez une carte ou restez. Les cartes demandées sont visibles par tous. Vous ne pouvez pas avoir plus de 3 cartes.', ex: [] },
+      { title: 'Dépasser', text: 'Au-dessus de 15, vous perdez la manche tout de suite.', ex: [['', 'cups-11 clubs-06', '11 + 6, c’est trop', '17']] },
+      { title: 'Compter', text: 'Quand tout le monde a joué, on retourne les cartes. Le plus proche de 15 gagne 1 point. Avec exactement 15, il gagne 2 points. En cas d’égalité, chacun marque. Si tout le monde a dépassé, personne ne marque.', ex: [] },
+      { title: 'Gagner', text: 'Le premier à 5 points gagne la partie. Vous pouvez aussi jouer en 7 ou 10 points.', ex: [] },
+    ] as Section[],
+  },
   wahda: {
     name: 'Dernière Carte', skipped: 'Tour passé', invite: 'Viens jouer à Dernière Carte avec moi :', stack: 'Les +2 et +4 s’additionnent', stackShort: '+2 sur +2',
     shout: 'Dernière carte\u00a0!', catch: (n: string) => `${n} n’a rien dit !`, caught: 'Attrapé !', take: 'Pioche', turned: 'On tourne', keep: 'Garder', keepOrPlay: 'Jouer ou garder ?', choose: 'Choisissez la couleur', answer: 'Répondez ou piochez',
@@ -171,6 +182,17 @@ const en: Dict = {
       { title: 'Play to the last', text: 'An option for 3 or 4 players: when someone empties their hand, the others go on without them. The round stops when only one player still has cards: that player loses. The first one out still wins the round.', ex: [] },
     ],
   },
+  quinze: {
+    name: 'Fifteen', invite: 'Come and play Fifteen with me:', first: (n) => `First to ${n}`, more: 'Another card?', draw: 'Take a card', stay: 'Stop here', stays: 'I stop', out: 'Too much!', nobody: 'Nobody wins', equal: 'A draw', with: (n) => `Won with ${n}`, last: (n) => `Last round: ${n}`,
+    intro: '2 to 4 players. Make 15 with 3 cards at most, or get as close as you can without passing it.',
+    sections: [
+      { title: 'The aim', text: 'Add up your cards. Each card is worth the number printed on it: 1 to 7, then 10, 11 and 12.', ex: [['', 'cups-03 clubs-05 coins-07', '3 + 5 + 7', '15'], ['', 'swords-12 coins-03', '12 + 3', '15']] },
+      { title: 'Playing', text: 'Everyone gets one card that the others cannot see. On your turn, take a card or stop. The cards you take are visible to all. You can never hold more than 3 cards.', ex: [] },
+      { title: 'Too much', text: 'Above 15, you lose the round at once.', ex: [['', 'cups-11 clubs-06', '11 + 6 is too much', '17']] },
+      { title: 'Scoring', text: 'When everyone has played, the cards are turned over. The closest to 15 wins 1 point. With exactly 15, it is 2 points. Equal players all score. If everyone passed 15, nobody scores.', ex: [] },
+      { title: 'Winning', text: 'The first to 5 points wins the match. You can also play to 7 or 10.', ex: [] },
+    ],
+  },
   wahda: {
     name: 'Last Card', skipped: 'Turn skipped', invite: 'Come and play Last Card with me:', stack: '+2 and +4 add up', stackShort: '+2 on +2',
     shout: 'Last card!', catch: (n) => `${n} said nothing!`, caught: 'Caught!', take: 'Takes cards', turned: 'Other way', keep: 'Keep it', keepOrPlay: 'Play it or keep it', choose: 'Choose the colour', answer: 'Answer or draw',
@@ -298,6 +320,17 @@ const ar: Dict = {
       { title: '7: بدل النوع', text: 'كتحط على النوع ديالها ولا على 7 أخرى، ونتا كتختار النوع لي غادي يتلعب. كاين اختيار باش تحطها فوق أي كارطة.', ex: [['clubs-07', 'clubs-10', 'نتا كتختار النوع']] },
       { title: 'الربحة', text: 'اللول لي سالا الكارطة كيربح الجولة، واخا ب 1 ولا 2 ولا 7. اللول لي وصل ل 3 جولات كيربح اللعبة. تقدر تختار 1 ولا 5 فالإعدادات.', ex: [] },
       { title: 'حتى للخر', text: 'اختيار ل 3 ولا 4 د اللاعبين: ملي شي واحد يسالي الكارطة، الباقيين كيكمّلو بلا بيه. الجولة كتسالا ملي يبقى غير واحد عندو الكارطة: هو لي خسر. واللول لي سالا ديما هو لي ربح الجولة.', ex: [] },
+    ],
+  },
+  quinze: {
+    name: 'خمسطاش', invite: 'أجي نلعبو خمسطاش:', first: (n) => `حتى ل ${n} نقط`, more: 'تزيد كارطة؟', draw: 'زيد كارطة', stay: 'بركة', stays: 'بركة', out: 'فات 15!', nobody: 'حتى واحد ما ربح', equal: 'تعادل', with: (n) => `الربحة ب ${n}`, last: (n) => `الجولة اللخرة: ${n}`,
+    intro: 'من 2 حتى ل 4 لاعبين. جيب 15 ب 3 كارطات على الأكثر، ولا قرب ليها بلا ما تفوتها.',
+    sections: [
+      { title: 'الهدف', text: 'جمع الكارطات ديالك. كل كارطة كتسوى الرقم لي مكتوب فيها: من 1 حتى ل 7، ومن بعد 10 و 11 و 12.', ex: [['', 'cups-03 clubs-05 coins-07', '3 + 5 + 7', '15'], ['', 'swords-12 coins-03', '12 + 3', '15']] },
+      { title: 'كيفاش تلعب', text: 'كل واحد كياخد كارطة ما كيشوفوهاش لخرين. فنوبتك، زيد كارطة ولا گول بركة. الكارطات لي كتزيد كيبانو للجميع. ما يمكنش يكونو عندك كتر من 3.', ex: [] },
+      { title: 'إلا فتي', text: 'إلا فتي 15، كتخسر الجولة دغيا.', ex: [['', 'cups-11 clubs-06', '11 + 6 بزاف', '17']] },
+      { title: 'الحساب', text: 'ملي كلشي يلعب، كيتقلبو الكارطات. لي قرب ل 15 كياخد نقطة. لي جاب 15 نيشان كياخد جوج. إلا تعادلو، كل واحد كياخد. إلا كلشي فات، حتى واحد ما كياخد.', ex: [] },
+      { title: 'الربحة', text: 'اللول لي وصل ل 5 نقط كيربح. تقدر تلعب حتى ل 7 ولا 10.', ex: [] },
     ],
   },
   wahda: {
