@@ -13,7 +13,8 @@ import { botola, CUP_MAX, myMatch, places, playoff, reachable, standings, type F
 import { isWahda, wahdaFits, type WahdaMove, type WahdaState } from '../src/game/wahda';
 import { fillWahda, prepareWahda } from '../src/online/wahdaView';
 import { GOAL, isParchis, parchisOptions, type ParchisMove, type ParchisState } from '../src/game/parchis';
-import { isQuinze, type QuinzeState } from '../src/game/quinze';
+import { captures, isKanza, type KanzaState } from '../src/game/kanza';
+import { fillKanza, prepareKanza } from '../src/online/kanzaView';
 import { CupRoom } from './cup';
 import { LIMIT, Room } from './room';
 
@@ -46,7 +47,7 @@ describe('room', () => {
         else if (g.phase === 'roundEnd') T.names.forEach((n) => T.room.message(n, { t: 'ready' }, T.now));
         else T.wait(Math.max(0, T.room.s.due!.at - T.now));
         for (const n of T.names) for (const m of T.inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game) || isWahda(m.game) || isParchis(m.game) || isQuinze(m.game)) continue;
+          if (!('game' in m) || !m.game || isHez(m.game) || isKant(m.game) || isDama(m.game) || isWahda(m.game) || isParchis(m.game) || isKanza(m.game)) continue;
           const seat = T.room.s.chairs.findIndex((c) => c.token === n);
           expect(m.game.deck.every((c) => c.id === '?')).toBe(true);
           expect(m.game.hands.slice(1).flat().every((c) => c.id === '?')).toBe(true);
@@ -302,7 +303,7 @@ describe('dama online', () => {
 });
 
 describe('visitors', () => {
-  const games: AnyConfig[] = [{ seats: 2, target: 21, lastCard: true, firstFour: true }, { seats: 4, target: 21, lastCard: true, firstFour: true }, { game: 'hez', seats: 3, hand: 5, wins: 1, joker: false }, { game: 'wahda', seats: 3, hand: 7, wins: 1, stack: true }, { game: 'quinze', seats: 3, wins: 5 }, { game: 'kant', seats: 4, target: 3 }, { game: 'dama', seats: 2, wins: 1, nfakh: true }];
+  const games: AnyConfig[] = [{ seats: 2, target: 21, lastCard: true, firstFour: true }, { seats: 4, target: 21, lastCard: true, firstFour: true }, { game: 'hez', seats: 3, hand: 5, wins: 1, joker: false }, { game: 'wahda', seats: 3, hand: 7, wins: 1, stack: true }, { game: 'kanza', seats: 4, pairs: true, target: 0 }, { game: 'kant', seats: 4, target: 3 }, { game: 'dama', seats: 2, wins: 1, nfakh: true }];
   it('see every match without a single hidden card, and cannot touch it', () => {
     for (const config of games) {
       const T = anyTable(config);
@@ -328,7 +329,7 @@ describe('visitors', () => {
           seen++;
           const g = m.game;
           if (isDama(g) || isParchis(g)) { screen = g; continue; }
-          if (isQuinze(g)) { if (g.phase === 'play') g.hands.forEach((h, i) => { if (h.length && !['out', 'fifteen'].includes(g.done[i]!)) expect(h[0].id).toBe('?'); }); screen = g; continue; }
+          if (isKanza(g)) { expect([...g.deck, ...g.hands.flat()].every((c) => c.id === '?')).toBe(true); screen = g; continue; }
           if (isWahda(g)) {
             expect([...g.deck, ...g.hands.flat()].every((c) => c.id === '?')).toBe(true); expect(g.drawn ?? '?').toBe('?');
             const f = fillWahda(g, m.t === 'round' ? null : screen as WahdaState | null);
@@ -497,29 +498,33 @@ describe('parchis room', () => {
   });
 });
 
-describe('quinze room', () => {
-  it('plays whole matches online, keeps the first card of the others secret, and starts rounds by itself', () => {
-    for (const [seats, names] of [[2, ['a', 'b']], [3, ['a', 'b']], [4, ['a', 'b', 'c', 'd']]] as [2 | 3 | 4, string[]][]) {
-      const inbox: Record<string, ToClient[]> = {};
+describe('kanza room', () => {
+  it('plays whole matches online without leaking a card, and every screen stays consistent', () => {
+    for (const [seats, pairs, names, target] of [[2, false, ['a', 'b'], 101], [3, false, ['a', 'b'], 0], [4, true, ['a', 'b', 'c', 'd'], 0]] as [2 | 3 | 4, boolean, string[], 0 | 101][]) {
+      const inbox: Record<string, ToClient[]> = {}, screens: Record<string, KanzaState | null> = {};
       let now = 1000;
-      const room = new Room(Room.create('QUINZ', { game: 'quinze', seats, wins: 5 }, 'normal', now), (t, m) => (inbox[t] ??= []).push(structuredClone(m)), () => true);
+      const room = new Room(Room.create('KANZA', { game: 'kanza', seats, pairs, target }, 'hard', now), (t, m) => (inbox[t] ??= []).push(structuredClone(m)), () => true);
       names.forEach((n, i) => room.hello(n, n, i, now));
       room.message('a', { t: 'start' }, now);
       for (let i = 0; i < 4000 && room.s.game!.phase !== 'over'; i++) {
-        const g = room.s.game as QuinzeState, who = g.phase === 'play' ? room.s.chairs[g.turn].token : null;
+        const g = room.s.game as KanzaState, who = g.phase === 'play' ? room.s.chairs[g.turn].token : null;
         if (who) {
-          const other = names.find((n) => n !== who)!;
-          room.message(other, { t: 'quinze', move: { t: 'draw' } }, now);
+          const other = names.find((n) => n !== who)!, card = g.hands[g.turn].at(-1)!;
+          room.message(other, { t: 'kanza', move: { t: 'play', id: card.id, take: [] } }, now);
           expect(room.s.game).toBe(g);
-          room.message(who, { t: 'quinze', move: { t: i % 3 ? 'draw' : 'stay' } }, now);
-        } else { now = Math.max(now, room.s.due!.at); room.tick(now); }
+          room.message(who, { t: 'kanza', move: { t: 'play', id: card.id, take: captures(g.table, card.rank)[0] ?? [] } }, now);
+        } else if (g.phase === 'roundEnd') names.forEach((n) => room.message(n, { t: 'ready' }, now));
+        else { now = Math.max(now, room.s.due!.at); room.tick(now); }
         for (const n of names) for (const m of inbox[n].splice(0)) {
-          if (!('game' in m) || !m.game || !isQuinze(m.game)) continue;
+          if (!('game' in m) || !m.game || !isKanza(m.game)) continue;
           const v = m.game;
-          expect(v.deck.every((c) => c.id === '?')).toBe(true);
+          expect([...v.deck, ...v.hands.slice(1).flat()].every((c) => c.id === '?')).toBe(true);
           expect(v.hands[0].every((c) => c.id !== '?')).toBe(true);
-          if (v.phase === 'play') v.hands.forEach((h, k) => { if (k && h.length) expect(h[0].id === '?').toBe(v.done[k] !== 'out' && v.done[k] !== 'fifteen'); });
-          if (v.phase === 'roundEnd' || v.phase === 'over') expect(v.hands.flat().every((c) => c.id !== '?')).toBe(true);
+          let prev = m.t === 'round' ? null : screens[n] ?? null;
+          if (m.t === 'kanza' && m.move && prev) { const id = m.move.id; prev = prepareKanza(prev, m.seat, m.move); expect(prev.hands[m.seat].some((c) => c.id === id)).toBe(true); }
+          const full = fillKanza(v, prev);
+          expect(new Set([...full.deck, ...full.hands.flat(), ...full.table.map((x) => x.card), ...full.piles.flat()].map((c) => c.id)).size).toBe(40);
+          screens[n] = full;
         }
       }
       expect(room.s.game!.phase).toBe('over');

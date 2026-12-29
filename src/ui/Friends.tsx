@@ -6,6 +6,7 @@ import type { Dict } from './i18n';
 import { isCupCode, type CupKind } from '../online/cup';
 import { RuleLine } from './GameRules';
 import { Pick } from './controls';
+import { isKanzaConfig } from '../game/kanza';
 import { gameName, gameOf } from './games';
 import { EndActions } from './parts';
 import { Sheet } from './Sheet';
@@ -105,7 +106,7 @@ export function Ticket({ t, code, label, text: line }: { t: Dict; code: string; 
 export function Lobby({ t, o }: { t: Dict; o: Online }) {
   const table = o.table;
   if (!table) return <main className="lobby"><p className="wait-note" role="status">{t.on.connecting}</p><button className="secondary" onClick={o.leave}>{t.home}</button></main>;
-  const { config } = table, game = gameOf(config), each = game === 'hez' || game === 'dama' || game === 'wahda' || game === 'parchis' || game === 'quinze';
+  const { config } = table, game = gameOf(config), each = game === 'hez' || game === 'dama' || game === 'wahda' || game === 'parchis' || (isKanzaConfig(config) && !config.pairs);
   const { watching } = table;
   const host = table.chairs[0].host && !watching;
   const chairs = [...table.chairs].sort((a, b) => a.at - b.at);

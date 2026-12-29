@@ -3,7 +3,7 @@ import type { Level } from '../src/game/ai';
 import { cleanHezConfig } from '../src/game/hez';
 import { cleanWahdaConfig } from '../src/game/wahda';
 import { cleanParchisConfig } from '../src/game/parchis';
-import { cleanQuinzeConfig } from '../src/game/quinze';
+import { cleanKanzaConfig } from '../src/game/kanza';
 import { cleanKantConfig } from '../src/game/kant';
 import { cleanCode, CODE_LENGTH, CODE_LETTERS, type AnyConfig, type ToClient, type ToServer } from '../src/online/protocol';
 import { cleanDamaConfig } from '../src/game/dama';
@@ -34,7 +34,7 @@ export default {
       if (!body) return new Response('Bad request', { status: 400 });
       const cup = url.pathname === '/api/cups';
       if (cup) body.seats = 2;
-      const config: AnyConfig = body.game === 'dama' ? cleanDamaConfig(body) : body.game === 'kant' && !cup ? cleanKantConfig(body) : body.game === 'wahda' ? cleanWahdaConfig(body) : body.game === 'parchis' ? { ...cleanParchisConfig(body), ...(cup ? { seats: 2 as const } : {}) } : body.game === 'quinze' ? { ...cleanQuinzeConfig(body), ...(cup ? { seats: 2 as const } : {}) } : body.game === 'hez' ? cleanHezConfig(body) : { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
+      const config: AnyConfig = body.game === 'dama' ? cleanDamaConfig(body) : body.game === 'kant' && !cup ? cleanKantConfig(body) : body.game === 'wahda' ? cleanWahdaConfig(body) : body.game === 'parchis' ? { ...cleanParchisConfig(body), ...(cup ? { seats: 2 as const } : {}) } : body.game === 'kanza' ? { ...cleanKanzaConfig(body), ...(cup ? { seats: 2 as const, pairs: false } : {}) } : body.game === 'hez' ? cleanHezConfig(body) : { seats: body.seats === 4 ? 4 : 2, target: body.target === 41 ? 41 : 21, lastCard: body.lastCard !== false, firstFour: body.firstFour !== false };
       const level: Level = body.level === 'easy' || body.level === 'hard' ? body.level : 'normal';
       for (let i = 0; i < 5; i++) {
         const code = newCode(cup);

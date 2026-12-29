@@ -8,8 +8,8 @@ import { chooseWahda, dealWahda, isWahda, isWahdaConfig, moveWahda, newWahda, ne
 import { wahdaEventsFrom, wahdaFrom } from '../src/online/wahdaView';
 import { chooseParchis, isParchis, isParchisConfig, moveParchis, newParchis, nextParchisRound, parchisAllowed, parchisShown, type ParchisMove, type ParchisState } from '../src/game/parchis';
 import { parchisEventsFrom, parchisFrom } from '../src/online/parchisView';
-import { chooseQuinze, dealQuinze, isQuinze, isQuinzeConfig, moveQuinze, newQuinze, nextQuinzeRound, quinzeAllowed, quinzeDealTime, quinzeShown, type QuinzeEvent, type QuinzeMove, type QuinzeState } from '../src/game/quinze';
-import { quinzeEventsFrom, quinzeFrom } from '../src/online/quinzeView';
+import { chooseKanza, dealKanza, isKanza, isKanzaConfig, moveKanza, newKanza, nextKanzaRound, kanzaAllowed, kanzaDealTime, kanzaShown, type KanzaEvent, type KanzaMove, type KanzaState } from '../src/game/kanza';
+import { kanzaEventsFrom, kanzaFrom } from '../src/online/kanzaView';
 import { kantFrom } from '../src/online/kantView';
 import { hezEventsFrom, hezFrom } from '../src/online/hezView';
 import { cleanName, FACES, PHRASES, type AnyConfig, type AnyGame, type TableInfo, type ToClient, type ToServer } from '../src/online/protocol';
@@ -63,7 +63,7 @@ export class Room {
 
   private at = (token: string) => this.s.chairs.findIndex((c) => c.token === token);
   private present = (i: number) => { const { token } = this.s.chairs[i]; return token !== null && this.online(token); };
-  private look = (seat: number) => { const g = this.s.game!; return isDama(g) ? (seat ? flipDama(g) : { ...g, seen: [] }) : isKant(g) ? kantFrom(g, seat) : isHez(g) ? hezFrom(g, seat) : isWahda(g) ? wahdaFrom(g, seat) : isParchis(g) ? parchisFrom(g, seat) : isQuinze(g) ? quinzeFrom(g, seat) : viewFrom(g, seat); };
+  private look = (seat: number) => { const g = this.s.game!; return isDama(g) ? (seat ? flipDama(g) : { ...g, seen: [] }) : isKant(g) ? kantFrom(g, seat) : isHez(g) ? hezFrom(g, seat) : isWahda(g) ? wahdaFrom(g, seat) : isParchis(g) ? parchisFrom(g, seat) : isKanza(g) ? kanzaFrom(g, seat) : viewFrom(g, seat); };
   /** A tournament match goes on even if both players are gone: the others are waiting for the result. */
   private alive = () => !!this.s.cup || this.s.chairs.some((_, i) => this.present(i));
 
@@ -182,10 +182,10 @@ export class Room {
         if (!parchisAllowed(s.game, seat, m)) return this.sync(token, now);
         return this.moveParchis(seat, m, now);
       }
-      case 'quinze': {
-        if (!isQuinze(s.game) || !msg.move) return;
-        if (!quinzeAllowed(s.game, seat, msg.move)) return this.sync(token, now);
-        return this.moveQuinze(seat, msg.move, now);
+      case 'kanza': {
+        if (!isKanza(s.game) || !msg.move) return;
+        if (!kanzaAllowed(s.game, seat, msg.move)) return this.sync(token, now);
+        return this.moveKanza(seat, msg.move, now);
       }
       case 'draw':
       case 'play': {
@@ -194,7 +194,7 @@ export class Room {
           if (s.game.turn !== seat || !allowed(s.game, m)) return this.sync(token, now);
           return this.moveHez(m, now);
         }
-        if (msg.t === 'draw' || isKant(s.game) || isDama(s.game) || isWahda(s.game) || isParchis(s.game) || isQuinze(s.game)) return;
+        if (msg.t === 'draw' || isKant(s.game) || isDama(s.game) || isWahda(s.game) || isParchis(s.game) || isKanza(s.game)) return;
         if (s.game?.phase !== 'play' || s.game.turn !== seat || !s.game.hands[seat].some((c) => c.id === msg.id)) return this.sync(token, now);
         return this.move(msg.id, now);
       }
@@ -263,9 +263,9 @@ export class Room {
       if (due.what === 'next' && game.phase === 'roundEnd') this.next(now);
       return true;
     }
-    if (isQuinze(game)) {
-      if (due.what === 'deal' && game.phase === 'deal') this.showQuinze(dealQuinze(game), 0, null, [], now);
-      if (due.what === 'move' && game.phase === 'play') this.moveQuinze(game.turn, { t: chooseQuinze(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng).t }, now);
+    if (isKanza(game)) {
+      if (due.what === 'deal' && game.phase === 'deal') this.showKanza(dealKanza(game), 0, null, [], now);
+      if (due.what === 'move' && game.phase === 'play') this.moveKanza(game.turn, chooseKanza(game, this.present(game.turn) ? 'normal' : this.s.level, this.rng), now);
       if (due.what === 'next' && game.phase === 'roundEnd') this.next(now);
       return true;
     }
@@ -283,7 +283,7 @@ export class Room {
 
   private begin(now: number) {
     const { s } = this;
-    s.game = isDamaConfig(s.config) ? newDama(s.config, this.rng) : isKantConfig(s.config) ? newKant(s.config, this.rng) : isHezConfig(s.config) ? newHez(s.config, this.rng) : isWahdaConfig(s.config) ? newWahda(s.config, this.rng) : isParchisConfig(s.config) ? newParchis(s.config, this.rng) : isQuinzeConfig(s.config) ? newQuinze(s.config, this.rng) : newGame(s.config, this.rng);
+    s.game = isDamaConfig(s.config) ? newDama(s.config, this.rng) : isKantConfig(s.config) ? newKant(s.config, this.rng) : isHezConfig(s.config) ? newHez(s.config, this.rng) : isWahdaConfig(s.config) ? newWahda(s.config, this.rng) : isParchisConfig(s.config) ? newParchis(s.config, this.rng) : isKanzaConfig(s.config) ? newKanza(s.config, this.rng) : newGame(s.config, this.rng);
     this.tellTable();
     this.newRound(now);
   }
@@ -302,7 +302,7 @@ export class Room {
     const { cup, game } = this.s;
     if (!cup) return null;
     const over = game?.phase === 'over', winner = cup.walkover ?? (over ? ((game as { winner: 0 | 1 }).winner) : null);
-    const score = (!game ? [0, 0] : isDama(game) || isHez(game) || isWahda(game) || isParchis(game) || isQuinze(game) ? game.wins.slice(0, 2) : (game as GameState).scores) as [number, number];
+    const score = (!game ? [0, 0] : isDama(game) || isHez(game) || isWahda(game) || isParchis(game) || isKanza(game) ? game.wins.slice(0, 2) : (game as GameState).scores) as [number, number];
     const news: News = { score, winner };
     return JSON.stringify(news) === cup.told || (winner === null && !score.some(Boolean)) ? null : news;
   }
@@ -310,7 +310,7 @@ export class Room {
 
   private next(now: number) {
     const g = this.s.game!;
-    this.s.game = isDama(g) ? nextDamaRound(g) : isKant(g) ? nextKantRound(g, this.rng) : isHez(g) ? nextHezRound(g, this.rng) : isWahda(g) ? nextWahdaRound(g, this.rng) : isParchis(g) ? nextParchisRound(g) : isQuinze(g) ? nextQuinzeRound(g, this.rng) : nextRound(g, this.rng);
+    this.s.game = isDama(g) ? nextDamaRound(g) : isKant(g) ? nextKantRound(g, this.rng) : isHez(g) ? nextHezRound(g, this.rng) : isWahda(g) ? nextWahdaRound(g, this.rng) : isParchis(g) ? nextParchisRound(g) : isKanza(g) ? nextKanzaRound(g, this.rng) : nextRound(g, this.rng);
     this.newRound(now);
   }
   private newRound(now: number) {
@@ -355,15 +355,15 @@ export class Room {
     this.schedule(now, move ? wahdaShown(events, state) : wahdaDealTime(state));
     this.each((i) => ({ t: 'wahda', seat: (seat - i + n) % n, move, game: wahdaFrom(state, i), events: wahdaEventsFrom(events, i, n), limit: this.limit }));
   }
-  private moveQuinze(seat: number, m: QuinzeMove, now: number) {
-    const { state, events } = moveQuinze(this.s.game as QuinzeState, seat, m);
-    this.showQuinze(state, seat, m, events, now);
+  private moveKanza(seat: number, m: KanzaMove, now: number) {
+    const { state, events } = moveKanza(this.s.game as KanzaState, seat, m);
+    this.showKanza(state, seat, m, events, now);
   }
-  private showQuinze(state: QuinzeState, seat: number, move: QuinzeMove | null, events: QuinzeEvent[], now: number) {
+  private showKanza(state: KanzaState, seat: number, move: KanzaMove | null, events: KanzaEvent[], now: number) {
     const n = state.config.seats;
     this.s.game = state;
-    this.schedule(now, move ? quinzeShown(events).all : quinzeDealTime(state));
-    this.each((i) => ({ t: 'quinze', seat: (seat - i + n) % n, move, game: quinzeFrom(state, i), events: quinzeEventsFrom(events, i, n), limit: this.limit }));
+    this.schedule(now, move ? kanzaShown(events) : kanzaDealTime(state));
+    this.each((i) => ({ t: 'kanza', seat: (seat - i + n) % n, move, game: kanzaFrom(state, i), events: kanzaEventsFrom(events, i, state), limit: this.limit }));
   }
   private moveParchis(seat: number, m: ParchisMove, now: number) {
     const { state, events } = moveParchis(this.s.game as ParchisState, seat, m, this.rng);
@@ -388,7 +388,7 @@ export class Room {
     this.limit = null;
     if (!this.alive()) { this.s.due = { at: now + LIMIT.empty, what: 'close' }; return; }
     if (g.phase === 'deal') this.s.due = { at: now + shown + 450, what: 'deal' };
-    else if (g.phase === 'roundEnd') this.s.due = { at: now + shown + (isQuinze(g) ? 500 : LIMIT.next), what: 'next' };
+    else if (g.phase === 'roundEnd') this.s.due = { at: now + shown + LIMIT.next, what: 'next' };
     else if (g.phase === 'over') this.s.due = { at: now + (this.s.cup ? LIMIT.done : LIMIT.idle), what: 'close' };
     else if (isKant(g)) {
       const at = kantDue(this.s.plan!, this.autos());

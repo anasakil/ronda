@@ -13,8 +13,9 @@ import { fillWahda, prepareWahda } from '../online/wahdaView';
 import { freshWahda, wahdaAfter, wahdaSound, type WahdaMatch, type WahdaView } from './useWahda';
 import { isParchis, parchisAllowed, type ParchisMove } from '../game/parchis';
 import { freshParchis, parchisAfter, parchisSound, type ParchisMatch, type ParchisView } from './useParchis';
-import { isQuinze, quinzeAllowed, quinzeDealTime, type QuinzeMove } from '../game/quinze';
-import { freshQuinze, quinzeAfter, quinzeSound, type QuinzeMatch, type QuinzeView } from './useQuinze';
+import { isKanza, kanzaAllowed, kanzaDealTime, kanzaLook, KANZA_TIME, type KanzaMove } from '../game/kanza';
+import { fillKanza, prepareKanza } from '../online/kanzaView';
+import { freshKanza, kanzaAfter, stageOf, type KanzaMatch, type KanzaView } from './useKanza';
 import { fillHez, prepareHez } from '../online/hezView';
 import { fill, reveal } from '../online/view';
 import type { CupKind } from '../online/cup';
@@ -52,7 +53,7 @@ export interface Online extends Match {
   hez: HezMatch;
   wahda: WahdaMatch;
   parchis: ParchisMatch;
-  quinze: QuinzeMatch;
+  kanza: KanzaMatch;
   kant: KantMatch;
   dama: DamaMatch;
   table: TableInfo | null;
@@ -84,9 +85,9 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const [parchisView, setParchis] = useState<ParchisView | null>(null);
   const nowParchis = useRef<ParchisView | null>(null);
   const showParchis = useCallback((v: ParchisView | null) => { nowParchis.current = v; setParchis(v); }, []);
-  const [quinzeView, setQuinze] = useState<QuinzeView | null>(null);
-  const nowQuinze = useRef<QuinzeView | null>(null);
-  const showQuinze = useCallback((v: QuinzeView | null) => { nowQuinze.current = v; setQuinze(v); }, []);
+  const [kanzaView, setKanza] = useState<KanzaView | null>(null);
+  const nowKanza = useRef<KanzaView | null>(null);
+  const showKanza = useCallback((v: KanzaView | null) => { nowKanza.current = v; setKanza(v); }, []);
   const [kantView, setKant] = useState<KantView | null>(null);
   const nowKant = useRef<KantView | null>(null);
   /** Our own swap, shown before the server has confirmed it. */
@@ -131,17 +132,44 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           else if (isHez(m.game)) showHez(freshHez(fillHez(m.game, null), level));
           else if (isWahda(m.game)) showWahda(freshWahda(fillWahda(m.game, null), level));
           else if (isParchis(m.game)) showParchis(freshParchis(m.game, level));
-          else if (isQuinze(m.game)) { mine.current = null; showQuinze(freshQuinze(m.game, level)); }
+          else if (isKanza(m.game)) { mine.current = null; showKanza(freshKanza(fillKanza(m.game, null), level)); }
           else show(fresh(fill(m.game, null), level));
           await nap(250);
-        } else if (m.t === 'quinze') {
+        } else if (m.t === 'kanza') {
           clock(null);
-          if (m.seat === 0) mine.current = null;
-          if (!hurry) { if (m.move) quinzeSound(m.events); else playSound('deal', m.game.hands.length); }
-          showQuinze(hurry ? freshQuinze(m.game, level, { motion: 'still' }) : m.move ? quinzeAfter(level, m.game, m.events) : freshQuinze(m.game, level));
-          const shown = nowQuinze.current!.hold;
-          if (m.game.phase === 'over') setTimeout(() => playSound(visitor.current || m.game.winner === 0 ? 'win' : 'lose'), shown);
-          if (!hurry) await nap(m.move ? shown : quinzeDealTime(m.game));
+          const before = nowKanza.current?.game ?? null;
+          if (!m.move || !before) {
+            const game = fillKanza(m.game, before);
+            if (!hurry) playSound('deal', game.hands.flat().length + (game.deal === 1 ? 4 : 0));
+            showKanza(freshKanza(game, level, { motion: hurry ? 'still' : 'deal' }));
+            if (!hurry) await nap(kanzaDealTime(game) - 300);
+          } else {
+            const { move } = m, own = m.seat === 0 && mine.current?.id === move.id;
+            // Our own card left at once: only wait for what is still on its way.
+            const gone = own ? performance.now() - mine.current!.at : 0;
+            if (m.seat === 0) mine.current = null;
+            const ready = own ? before : prepareKanza(before, m.seat, move);
+            if (!hurry) {
+              if (!own) {
+                if (ready !== before) { showKanza(freshKanza(ready, level, { motion: 'still' })); await nap(40); if (stale()) return; }
+                playSound('card');
+                showKanza(freshKanza(ready, level, { stage: stageOf(move) }));
+              }
+              await nap(Math.max(0, KANZA_TIME.fly - gone));
+              if (stale()) return;
+              if (move.take.length) {
+                playSound('call');
+                showKanza(freshKanza(ready, level, { stage: { ...stageOf(move), at: 'gather' } }));
+                await nap(kanzaLook(move.take.length));
+                if (stale()) return;
+                playSound('take');
+              }
+            }
+            const game = fillKanza(m.game, ready), next = hurry ? freshKanza(game, level, { motion: 'still' }) : kanzaAfter(level, game, m.events);
+            showKanza(next);
+            if (game.phase === 'over') setTimeout(() => playSound(visitor.current || game.winner === 0 ? 'win' : 'lose'), next.hold + 500);
+            if (!hurry && !(game.phase === 'play' && game.turn === 0 && !visitor.current)) await nap(next.hold);
+          }
           if (stale()) return;
           clock(m.limit);
         } else if (m.t === 'parchis') {
@@ -313,7 +341,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
           else if (isHez(m.game)) { show(null); showHez(freshHez(fillHez(m.game, nowHez.current?.game ?? null), level, { motion: 'still' })); }
           else if (isWahda(m.game)) showWahda(freshWahda(fillWahda(m.game, nowWahda.current?.game ?? null), level, { motion: 'still' }));
           else if (isParchis(m.game)) showParchis(freshParchis(m.game, level, { motion: 'still' }));
-          else if (isQuinze(m.game)) showQuinze(freshQuinze(m.game, level, { motion: 'still' }));
+          else if (isKanza(m.game)) showKanza(freshKanza(fillKanza(m.game, nowKanza.current?.game ?? null), level, { motion: 'still' }));
           else show(m.game ? { ...fresh(fill(m.game, now.current?.game ?? null), level), motion: 'still' } : null);
           return clock(m.limit);
         }
@@ -336,7 +364,7 @@ export function useOnline(code: string | null, name: string, face: number, onLea
       document.removeEventListener('visibilitychange', wake);
       socket.current?.close();
       socket.current = null;
-      show(null); showHez(null); showKant(null); showDama(null); showWahda(null); showParchis(null); showQuinze(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
+      show(null); showHez(null); showKant(null); showDama(null); showWahda(null); showParchis(null); showKanza(null); setTable(null); setLinked(false); setTrouble(null); setTimer(null); setSaid({}); setWaiting(false);
     };
   }, [code]);
 
@@ -408,12 +436,14 @@ export function useOnline(code: string | null, name: string, face: number, onLea
     mine.current = { id: 'parchis', at: performance.now() };
     send({ t: 'parchis', move: m });
   }, []);
-  const moveQuinzeNow = useCallback((m: QuinzeMove) => {
-    const v = nowQuinze.current;
-    if (!v || visitor.current || !quinzeAllowed(v.game, 0, m) || mine.current || socket.current?.readyState !== WebSocket.OPEN) return;
+  const moveKanzaNow = useCallback((m: KanzaMove) => {
+    const v = nowKanza.current;
+    if (!v || visitor.current || v.stage || !kanzaAllowed(v.game, 0, m) || mine.current || socket.current?.readyState !== WebSocket.OPEN) return;
     setTimer(null);
-    mine.current = { id: 'quinze', at: performance.now() };
-    send({ t: 'quinze', move: m });
+    mine.current = { id: m.id, at: performance.now() };
+    playSound('card');
+    showKanza(freshKanza(v.game, v.level, { stage: stageOf(m) }));
+    send({ t: 'kanza', move: m });
   }, []);
   const goNextRound = useCallback(() => { setWaiting(true); send({ t: 'ready' }); }, []);
   const leave = useCallback(() => { send({ t: 'leave' }); onLeave(); }, [onLeave]);
@@ -421,8 +451,8 @@ export function useOnline(code: string | null, name: string, face: number, onLea
   const hez: HezMatch = { view: hezView, move: moveHezNow, goNextRound, leave };
   const wahda: WahdaMatch = { view: wahdaView, move: moveWahdaNow, goNextRound, leave };
   const parchis: ParchisMatch = { view: parchisView, move: moveParchisNow, goNextRound, leave };
-  const quinze: QuinzeMatch = { view: quinzeView, move: moveQuinzeNow, leave };
+  const kanza: KanzaMatch = { view: kanzaView, move: moveKanzaNow, goNextRound, leave };
   const kant: KantMatch = { view: kantView, move: moveKantNow, goNextRound, leave };
   const dama: DamaMatch = { view: damaView, move: moveDamaNow, goNextRound, leave };
-  return { dama, wahda, parchis, quinze, hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
+  return { dama, wahda, parchis, kanza, hez, kant, view, table, linked, trouble, timer, said, waiting, send, playCard, goNextRound, leave, targets: (id) => targetsIn(view, id) };
 }

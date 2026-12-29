@@ -13,7 +13,7 @@ import { Star } from './ui/icons';
 import { GameSheet } from './ui/GameRules';
 import { Rules, Sheet } from './ui/Sheet';
 import { setSound, unlockSound } from './ui/sound';
-import { damaConfig, hezConfig, kantConfig, load, loadSettings, parchisConfig, pathFor, quinzeConfig, save, wahdaConfig, type Settings } from './ui/storage';
+import { damaConfig, hezConfig, kantConfig, load, loadSettings, parchisConfig, pathFor, kanzaConfig, save, wahdaConfig, type Settings } from './ui/storage';
 import { Table } from './ui/Table';
 import { HezTable } from './ui/HezTable';
 import { useHez } from './ui/useHez';
@@ -21,8 +21,8 @@ import { WahdaTable } from './ui/WahdaTable';
 import { useWahda } from './ui/useWahda';
 import { ParchisTable } from './ui/ParchisTable';
 import { useParchis } from './ui/useParchis';
-import { QuinzeTable } from './ui/QuinzeTable';
-import { useQuinze } from './ui/useQuinze';
+import { KanzaTable } from './ui/KanzaTable';
+import { useKanza } from './ui/useKanza';
 import { gameOf } from './ui/games';
 import { KantTable } from './ui/KantTable';
 import { useKant } from './ui/useKant';
@@ -65,7 +65,7 @@ export function App() {
   const d = useDama(rules);
   const w = useWahda(rules);
   const pa = useParchis(rules);
-  const q = useQuinze(rules || ready < 1);
+  const q = useKanza(rules || ready < 1);
   // Leaving a tournament match goes back to the tournament, not home.
   const inCup = useRef(false);
   inCup.current = cupCode !== null;
@@ -118,8 +118,8 @@ export function App() {
     if (isCupCode(c)) { save('cup', c); seen.current = ''; setCupCode(c); } else { save('table', c); setCode(c); }
   };
   const hez = settings.game === 'hez';
-  const play = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'wahda') w.start(wahdaConfig(settings), settings.level); else if (settings.game === 'parchis') pa.start(parchisConfig(settings), settings.level); else if (settings.game === 'quinze') q.start(quinzeConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
-  const resume = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.resume(); else if (settings.game === 'wahda') w.resume(); else if (settings.game === 'parchis') pa.resume(); else if (settings.game === 'quinze') q.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); };
+  const play = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.start(damaConfig(settings), settings.level); else if (settings.game === 'wahda') w.start(wahdaConfig(settings), settings.level); else if (settings.game === 'parchis') pa.start(parchisConfig(settings), settings.level); else if (settings.game === 'kanza') q.start(kanzaConfig(settings), settings.level); else if (settings.game === 'kant') k.start(kantConfig(settings), settings.level); else if (hez) z.start(hezConfig(settings), settings.level); else g.start({ seats: settings.seats, target: settings.target, lastCard: settings.lastCard, firstFour: settings.firstFour }, settings.level); };
+  const resume = () => { unlockSound(); setPanel(null); if (settings.game === 'dama') d.resume(); else if (settings.game === 'wahda') w.resume(); else if (settings.game === 'parchis') pa.resume(); else if (settings.game === 'kanza') q.resume(); else if (settings.game === 'kant') k.resume(); else if (hez) z.resume(); else g.resume(); };
   const who = { t, name, face, onFace: (f: number) => { setFace(f); save('face', f); }, onName: (n: string) => { setName(n); save('name', n); } };
   const common = { t, lang: settings.lang, sound: settings.sound, hints: settings.hints, oneTap: settings.oneTap, onSound: () => { unlockSound(); set({ sound: !settings.sound }); }, onRules: () => setRules(true) };
 
@@ -139,7 +139,7 @@ export function App() {
   return (
     <After.Provider value={after}>
     <Deck.Provider value={settings.deck}>
-      {(g.view || o.view || q.view || o.quinze.view || k.view || o.kant.view || z.view || o.hez.view) && ready < 1 ? (
+      {(g.view || o.view || q.view || o.kanza.view || k.view || o.kant.view || z.view || o.hez.view) && ready < 1 ? (
         <main className="lobby loading" role="status"><Star /><p>{t.loading}</p><progress value={ready} aria-label={t.loading} /></main>
       ) : code && o.trouble ? (
         <main className="lobby"><p className="wait-note" role="alert">{t.on[o.trouble]}</p><button className="primary" onClick={close}>{t.home}</button></main>
@@ -150,8 +150,8 @@ export function App() {
         <DamaTable g={o.dama} {...common} {...online2} />
       ) : code && o.parchis.view ? (
         <ParchisTable g={o.parchis} {...common} {...online2} />
-      ) : code && o.quinze.view ? (
-        <QuinzeTable g={o.quinze} {...common} {...online2} />
+      ) : code && o.kanza.view ? (
+        <KanzaTable g={o.kanza} {...common} {...online2} />
       ) : code && o.wahda.view ? (
         <WahdaTable g={o.wahda} {...common} {...online2} />
       ) : code && o.kant.view ? (
@@ -167,7 +167,7 @@ export function App() {
       ) : pa.view ? (
         <ParchisTable g={pa} {...common} modalOpen={rules} onHome={pa.leave} onAgain={play} />
       ) : q.view ? (
-        <QuinzeTable g={q} {...common} modalOpen={rules} onHome={q.leave} onAgain={play} />
+        <KanzaTable g={q} {...common} modalOpen={rules} onHome={q.leave} onAgain={play} />
       ) : w.view ? (
         <WahdaTable g={w} {...common} modalOpen={rules} onHome={w.leave} onAgain={play} />
       ) : k.view ? (
@@ -191,7 +191,7 @@ export function App() {
         <Sheet label={t.on.leave} title={t.on.leave} t={t} onClose={() => setAsking(false)}
           foot={<><button className="primary" onClick={() => setAsking(false)}>{t.on.stay}</button><button className="secondary danger" onClick={o.leave}>{t.on.leave}</button></>}><p>{t.on.leaveAsk}</p></Sheet>
       )}
-      {rules && <Rules t={t} first={code && o.table ? gameOf(o.table.config) : d.view ? 'dama' : pa.view ? 'parchis' : q.view ? 'quinze' : w.view ? 'wahda' : k.view ? 'kant' : z.view ? 'hez' : g.view ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
+      {rules && <Rules t={t} first={code && o.table ? gameOf(o.table.config) : d.view ? 'dama' : pa.view ? 'parchis' : q.view ? 'kanza' : w.view ? 'wahda' : k.view ? 'kant' : z.view ? 'hez' : g.view ? 'ronda' : settings.game} onClose={() => setRules(false)} />}
     </Deck.Provider>
     </After.Provider>
   );
