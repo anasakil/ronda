@@ -163,9 +163,9 @@ describe('wa7da room', () => {
   };
   const move = (T: ReturnType<typeof open>, who: string, m: WahdaMove) => T.room.message(who, { t: 'wahda', move: m }, T.now);
   it('plays whole matches online without leaking a card, and every screen stays consistent', () => {
+    let caught = 0;
     for (const [seats, names] of [[2, ['a', 'b']], [3, ['a', 'b']], [4, ['a', 'b', 'c', 'd']]] as [2 | 3 | 4, string[]][]) {
       const T = open(seats, names), screens: Record<string, WahdaState | null> = {};
-      let caught = 0;
       for (let i = 0; i < 6000 && T.room.s.game!.phase !== 'over'; i++) {
         const g = T.room.s.game as WahdaState, who = T.room.s.chairs[g.turn].token;
         if (g.phase === 'play' && g.silent !== null && i % 3) { const other = names.find((n) => T.room.s.chairs.findIndex((c) => c.token === n) !== g.silent)!; move(T, other, { t: 'catch' }); caught++; }
@@ -188,8 +188,9 @@ describe('wa7da room', () => {
         }
       }
       expect(T.room.s.game!.phase).toBe('over');
-      expect(caught).toBeGreaterThan(0);
     }
+    // Random cards: one short match may hold no forgotten word, all three together do.
+    expect(caught).toBeGreaterThan(0);
   });
   it('refuses a move out of turn, and quietly drops a late catch', () => {
     const T = open(2, ['a', 'b']);

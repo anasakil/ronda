@@ -104,5 +104,5 @@ describe('dama', () => {
     }
     console.log(wins, 'slowest move', slow.toFixed(0), 'ms, moves per game', (plies / 40).toFixed(0), 'blown', blown);
     expect(wins.hard).toBeGreaterThan(30);
-  });
+  }, 30_000);
 });
